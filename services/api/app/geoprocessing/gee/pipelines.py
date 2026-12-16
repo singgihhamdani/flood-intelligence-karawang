@@ -53,25 +53,29 @@ def build_terrain_and_hand_images(
     local_relief_radius_m: int = 500,
 ) -> dict[str, Any]:
     """Build Copernicus GLO-30 terrain derivatives and MERIT Hydro HAND clipped to `aoi_geom`."""
-    dem = (
+    dem_col = (
         ee_mod.ImageCollection(COPERNICUS_GLO30.asset_id)
         .filterBounds(aoi_geom)
         .select(COPERNICUS_GLO30.primary_band)
-        .mosaic()
-        .clip(aoi_geom)
-        .toFloat()
-        .rename("dem_m")
     )
-    slope = ee_mod.Terrain.slope(dem).clip(aoi_geom).toFloat().rename("slope_deg")
-    hillshade = ee_mod.Terrain.hillshade(dem).clip(aoi_geom).toUint8().rename("hillshade")
+    native_proj = dem_col.first().projection()
+
+    # Preserve native 30 m projection after mosaic() so ee.Terrain.slope/hillshade and focal_mean
+    # do not fall back to GEE's default 1-degree projection (which masks out outputs).
+    dem_unclipped = dem_col.mosaic().setDefaultProjection(native_proj).toFloat()
+    dem = dem_unclipped.clip(aoi_geom).rename("dem_m")
+    slope = ee_mod.Terrain.slope(dem_unclipped).clip(aoi_geom).toFloat().rename("slope_deg")
+    hillshade = ee_mod.Terrain.hillshade(dem_unclipped).clip(aoi_geom).toUint8().rename("hillshade")
 
     # Local relative elevation: negative values indicate local depressions (cekungan)
-    focal_mean = dem.focal_mean(
+    focal_mean = dem_unclipped.focal_mean(
         radius=local_relief_radius_m,
         units="meters",
         kernelType="circle",
     )
-    local_rel_elev = dem.subtract(focal_mean).clip(aoi_geom).toFloat().rename("local_rel_elev_m")
+    local_rel_elev = (
+        dem_unclipped.subtract(focal_mean).clip(aoi_geom).toFloat().rename("local_rel_elev_m")
+    )
 
     hand = (
         ee_mod.Image(MERIT_HYDRO.asset_id)

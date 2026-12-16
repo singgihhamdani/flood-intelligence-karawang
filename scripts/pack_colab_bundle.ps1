@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-    Pack shared geoprocessing/gee code, Karawang config, and PD-01 GeoJSONs into a small zip
-    for easy upload to Google Drive / Google Colab (since repo uses local Git per ADR-035).
+    Pack shared geoprocessing/gee code, Karawang config, and PD-01 GeoJSONs into a POSIX-compliant
+    ZIP (forward-slash paths for Linux/Google Colab compatibility).
 
 .DESCRIPTION
     Creates data/inbox/fip_colab_bundle.zip containing:
@@ -76,9 +76,26 @@ try {
         Remove-Item $TargetZip -Force
     }
 
-    Compress-Archive -Path (Join-Path $StageDir "*") -DestinationPath $TargetZip -CompressionLevel Optimal
+    # Build ZIP with POSIX forward-slash entry names (PowerShell 5.1 Compress-Archive writes '\' which breaks Linux/Colab)
+    $PyScript = @'
+import sys, zipfile
+from pathlib import Path
+
+stage = Path(sys.argv[1])
+target = Path(sys.argv[2])
+with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+    for file_path in sorted(stage.rglob("*")):
+        if file_path.is_file():
+            arcname = file_path.relative_to(stage).as_posix()
+            zf.write(file_path, arcname=arcname)
+'@
+    $PyScript | python - $StageDir $TargetZip
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to create POSIX ZIP archive via Python zipfile."
+    }
+
     $sizeKB = [math]::Round((Get-Item $TargetZip).Length / 1KB, 1)
-    Write-Host "[OK] Created Colab bundle: $TargetZip ($sizeKB KB)" -ForegroundColor Green
+    Write-Host "[OK] Created POSIX Colab bundle: $TargetZip ($sizeKB KB)" -ForegroundColor Green
 }
 finally {
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $StageDir

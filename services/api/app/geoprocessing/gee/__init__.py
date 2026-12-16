@@ -19,6 +19,10 @@ from app.geoprocessing.gee.exposure import (
     build_open_buildings_for_aoi,
     select_latest_worldpop_indonesia,
 )
+from app.geoprocessing.gee.hotspot_vectorize import (
+    HotspotVectorizeResult,
+    vectorize_hotspots_from_n4_cogs,
+)
 from app.geoprocessing.gee.manifest import (
     ExportManifest,
     ManifestArtifact,
@@ -59,6 +63,7 @@ __all__ = [
     "WORLDCOVER_V200",
     "WORLDPOP_GP_100M",
     "ExportManifest",
+    "HotspotVectorizeResult",
     "ManifestArtifact",
     "ManifestSourceCollection",
     "Sentinel1ArchiveConfig",
@@ -71,5 +76,6 @@ __all__ = [
     "select_latest_worldpop_indonesia",
     "sha256_file",
     "validate_manifest_folder",
+    "vectorize_hotspots_from_n4_cogs",
     "write_manifest",
 ]

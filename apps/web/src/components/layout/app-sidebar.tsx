@@ -1,8 +1,16 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Droplets, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Droplets,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X,
+} from "lucide-react";
 
 import { LATER_NAV_ITEMS, PROTOTYPE_NAV_ITEMS, type NavItem } from "@/components/layout/nav-config";
 import { Button } from "@/components/ui/button";
@@ -37,8 +45,8 @@ function SidebarLink({
         active
           ? "bg-accent text-accent-foreground"
           : item.tier === "prototype"
-            ? "text-foreground hover:bg-muted"
-            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            ? "text-foreground hover:bg-muted/80"
+            : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
         collapsed && "justify-center px-2",
       )}
     >
@@ -51,7 +59,7 @@ function SidebarLink({
       />
       {!collapsed && <span className="truncate">{item.label}</span>}
       {!collapsed && item.badgeText && (
-        <span className="ml-auto rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
+        <span className="ml-auto text-[10px] font-normal text-muted-foreground/80">
           {item.badgeText}
         </span>
       )}
@@ -66,114 +74,158 @@ export function AppSidebar({
   onCloseMobile,
 }: AppSidebarProps) {
   const pathname = usePathname();
+  const isOnLaterRoute = LATER_NAV_ITEMS.some(
+    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
+  );
+  const [laterOpenOverride, setLaterOpenOverride] = useState<boolean | null>(null);
+  const laterExpanded = laterOpenOverride ?? isOnLaterRoute;
 
-  const content = (isMobile: boolean) => (
-    <div className="flex h-full flex-col border-r border-border bg-surface">
-      <div
-        className={cn(
-          "flex h-12 shrink-0 items-center justify-between border-b border-border px-3",
-          collapsed && !isMobile && "justify-center px-2",
-        )}
-      >
-        <Link
-          href="/overview"
-          onClick={isMobile ? onCloseMobile : undefined}
-          className="flex min-w-0 items-center gap-2 font-semibold text-foreground"
+  const content = (isMobile: boolean) => {
+    const isCompact = collapsed && !isMobile;
+
+    return (
+      <div className="flex h-full flex-col border-r border-border bg-surface">
+        <div
+          className={cn(
+            "flex h-11 shrink-0 items-center justify-between border-b border-border px-3",
+            isCompact && "justify-center px-2",
+          )}
         >
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <Droplets className="h-4 w-4" aria-hidden="true" />
-          </span>
-          {(!collapsed || isMobile) && (
-            <div className="min-w-0 leading-tight">
-              <div className="truncate text-xs font-semibold">Flood Intelligence</div>
-              <div className="truncate text-[10px] font-normal text-muted-foreground">
-                Kabupaten Karawang
+          <Link
+            href="/overview"
+            onClick={isMobile ? onCloseMobile : undefined}
+            className="flex min-w-0 items-center gap-2 font-semibold text-foreground"
+            title="Flood Intelligence Platform — Kabupaten Karawang"
+          >
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+              <Droplets className="h-4 w-4" aria-hidden="true" />
+            </span>
+            {!isCompact && (
+              <div className="min-w-0 leading-tight">
+                <div className="truncate text-xs font-semibold">Flood Intelligence</div>
+                <div className="truncate text-[10px] font-normal text-muted-foreground">
+                  Kabupaten Karawang
+                </div>
+              </div>
+            )}
+          </Link>
+
+          {isMobile ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              onClick={onCloseMobile}
+              aria-label="Tutup navigasi"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          ) : (
+            !isCompact && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 text-muted-foreground"
+                onClick={onToggleCollapse}
+                aria-label="Ciutkan sidebar"
+                title="Ciutkan sidebar"
+              >
+                <PanelLeftClose className="h-4 w-4" />
+              </Button>
+            )
+          )}
+        </div>
+
+        <nav aria-label="Navigasi utama" className="flex-1 space-y-3 overflow-y-auto px-2 py-3">
+          <div className="space-y-0.5">
+            {!isCompact && (
+              <p className="px-2.5 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                Prototype
+              </p>
+            )}
+            {PROTOTYPE_NAV_ITEMS.map((item) => (
+              <SidebarLink
+                key={item.href}
+                item={item}
+                active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
+                collapsed={isCompact}
+                onNavigate={isMobile ? onCloseMobile : undefined}
+              />
+            ))}
+          </div>
+
+          {isCompact ? (
+            isOnLaterRoute && (
+              <div className="border-t border-border/80 pt-2.5">
+                <div className="space-y-0.5">
+                  {LATER_NAV_ITEMS.filter(
+                    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
+                  ).map((item) => (
+                    <SidebarLink
+                      key={item.href}
+                      item={item}
+                      active
+                      collapsed
+                      onNavigate={isMobile ? onCloseMobile : undefined}
+                    />
+                  ))}
+                </div>
+              </div>
+            )
+          ) : (
+            <div className="border-t border-border/80 pt-2.5">
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setLaterOpenOverride(!laterExpanded)}
+                  aria-expanded={laterExpanded}
+                  className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+                >
+                  <span>Rencana Lanjutan ({LATER_NAV_ITEMS.length})</span>
+                  {laterExpanded ? (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
+                {laterExpanded && (
+                  <div className="mt-1 space-y-0.5">
+                    {LATER_NAV_ITEMS.map((item) => (
+                      <SidebarLink
+                        key={item.href}
+                        item={item}
+                        active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
+                        collapsed={false}
+                        onNavigate={isMobile ? onCloseMobile : undefined}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
-        </Link>
+        </nav>
 
-        {isMobile ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            onClick={onCloseMobile}
-            aria-label="Tutup navigasi"
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        ) : (
-          !collapsed && (
+        {!isMobile && isCompact && (
+          <div className="flex justify-center border-t border-border p-2">
             <Button
               type="button"
               variant="ghost"
               size="icon"
               className="h-7 w-7 text-muted-foreground"
               onClick={onToggleCollapse}
-              aria-label="Ciutkan sidebar"
-              title="Ciutkan sidebar"
+              aria-label="Bentangkan sidebar"
+              title="Bentangkan sidebar"
             >
-              <PanelLeftClose className="h-4 w-4" />
+              <PanelLeftOpen className="h-4 w-4" />
             </Button>
-          )
+          </div>
         )}
       </div>
-
-      <nav aria-label="Navigasi utama" className="flex-1 space-y-4 overflow-y-auto px-2 py-3">
-        <div className="space-y-0.5">
-          {(!collapsed || isMobile) && (
-            <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Prototype Aktif
-            </p>
-          )}
-          {PROTOTYPE_NAV_ITEMS.map((item) => (
-            <SidebarLink
-              key={item.href}
-              item={item}
-              active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
-              collapsed={collapsed && !isMobile}
-              onNavigate={isMobile ? onCloseMobile : undefined}
-            />
-          ))}
-        </div>
-
-        <div className="space-y-0.5 border-t border-border pt-3">
-          {(!collapsed || isMobile) && (
-            <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Coming Later (MVP / Fase 5)
-            </p>
-          )}
-          {LATER_NAV_ITEMS.map((item) => (
-            <SidebarLink
-              key={item.href}
-              item={item}
-              active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
-              collapsed={collapsed && !isMobile}
-              onNavigate={isMobile ? onCloseMobile : undefined}
-            />
-          ))}
-        </div>
-      </nav>
-
-      {!isMobile && collapsed && (
-        <div className="flex justify-center border-t border-border p-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 text-muted-foreground"
-            onClick={onToggleCollapse}
-            aria-label="Bentangkan sidebar"
-            title="Bentangkan sidebar"
-          >
-            <PanelLeftOpen className="h-4 w-4" />
-          </Button>
-        </div>
-      )}
-    </div>
-  );
+    );
+  };
 
   return (
     <>

@@ -81,8 +81,8 @@ describe("useMapStore", () => {
     expect(useMapStore.getState().terrainExaggeration).toBe(1);
   });
 
-  it("opens right panel on matching tab when selecting a layer or feature", () => {
-    useMapStore.getState().setRightPanelOpen(false);
+  it("keeps right panel closed by default and opens it on matching tab when selecting a layer or feature", () => {
+    expect(useMapStore.getState().rightPanelOpen).toBe(false);
     useMapStore.getState().selectLayer("karawang-admin-boundaries");
     expect(useMapStore.getState().rightPanelOpen).toBe(true);
     expect(useMapStore.getState().rightPanelTab).toBe("metadata");

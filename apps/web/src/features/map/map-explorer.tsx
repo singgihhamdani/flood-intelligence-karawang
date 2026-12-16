@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 
 import { LayerManagerPanel } from "@/features/map/layer-manager-panel";
@@ -24,6 +24,9 @@ const MapCanvas = dynamic(() => import("@/features/map/map-canvas"), {
 export function MapExplorer() {
   const { data: region } = useCurrentRegion();
   const { data: registry, isLoading, isError, refetch } = useLayerRegistry();
+  const [cursorInfo, setCursorInfo] = useState<{ lon: number; lat: number; zoom: number } | null>(
+    null,
+  );
 
   const leftPanelOpen = useMapStore((s) => s.leftPanelOpen);
   const rightPanelOpen = useMapStore((s) => s.rightPanelOpen);
@@ -52,8 +55,20 @@ export function MapExplorer() {
 
       <div className="relative min-w-0 flex-1 overflow-hidden">
         <MapToolbar region={region} />
-        <MapCanvas region={region} layers={layers} />
-        <MapLegendOverlay layers={layers} region={region} />
+        <MapCanvas region={region} layers={layers} onCursorChange={setCursorInfo} />
+
+        {/* Single stacked bottom-left zone: coordinates + legend chip never collide with bottom-right controls */}
+        <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex flex-col items-start gap-1.5">
+          {cursorInfo && (
+            <div className="hidden rounded-md border border-border/90 bg-background/90 px-2 py-0.5 text-[10px] text-muted-foreground shadow-xs backdrop-blur-sm sm:block">
+              <span className="tabular-nums">
+                {cursorInfo.lat.toFixed(5)}°, {cursorInfo.lon.toFixed(5)}° · Z{" "}
+                {cursorInfo.zoom.toFixed(1)}
+              </span>
+            </div>
+          )}
+          <MapLegendOverlay layers={layers} region={region} />
+        </div>
       </div>
 
       {rightPanelOpen && <RightInspectorPanel layers={layers} />}

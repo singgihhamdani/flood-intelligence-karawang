@@ -22,6 +22,7 @@ type GeoJsonPayload = Exclude<Parameters<GeoJSONSource["setData"]>[0], string>;
 interface MapCanvasProps {
   region: RegionCurrent | undefined;
   layers: MapLayer[];
+  onCursorChange?: (info: { lon: number; lat: number; zoom: number }) => void;
 }
 
 const APPROX_BBOX_SOURCE_ID = "fip-approx-region-bbox";
@@ -88,17 +89,18 @@ function addApproxBoundaryOverlay(map: MapLibreMap, region: RegionCurrent | unde
   }
 }
 
-export default function MapCanvas({ region, layers }: MapCanvasProps) {
+export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const styleReadyRef = useRef(false);
   const geojsonCacheRef = useRef<Record<string, GeoJsonPayload>>({});
   const lastCommandIdRef = useRef<number>(0);
+  const onCursorChangeRef = useRef(onCursorChange);
+  useEffect(() => {
+    onCursorChangeRef.current = onCursorChange;
+  }, [onCursorChange]);
 
   const [webglError, setWebglError] = useState<string | null>(null);
-  const [cursorInfo, setCursorInfo] = useState<{ lon: number; lat: number; zoom: number } | null>(
-    null,
-  );
   const [styleRevision, setStyleRevision] = useState(0);
 
   const basemapId = useMapStore((s) => s.basemapId);
@@ -141,9 +143,10 @@ export default function MapCanvas({ region, layers }: MapCanvasProps) {
       return;
     }
 
-    map.addControl(new NavigationControl({ visualizePitch: true }), "bottom-right");
-    map.addControl(new ScaleControl({ maxWidth: 120, unit: "metric" }), "bottom-right");
+    // Order bottom-right controls bottom-to-top: attribution flush at bottom, scale above, zoom on top.
     map.addControl(new AttributionControl({ compact: true }), "bottom-right");
+    map.addControl(new ScaleControl({ maxWidth: 120, unit: "metric" }), "bottom-right");
+    map.addControl(new NavigationControl({ visualizePitch: true }), "bottom-right");
 
     const onStyleLoad = () => {
       styleReadyRef.current = true;
@@ -152,7 +155,7 @@ export default function MapCanvas({ region, layers }: MapCanvasProps) {
     };
 
     const onMouseMove = (event: MapMouseEvent) => {
-      setCursorInfo({
+      onCursorChangeRef.current?.({
         lon: event.lngLat.lng,
         lat: event.lngLat.lat,
         zoom: map.getZoom(),
@@ -162,11 +165,12 @@ export default function MapCanvas({ region, layers }: MapCanvasProps) {
     map.on("style.load", onStyleLoad);
     map.on("mousemove", onMouseMove);
     map.on("zoomend", () => {
-      setCursorInfo((prev) =>
-        prev
-          ? { ...prev, zoom: map.getZoom() }
-          : { lon: defaultCenter[0], lat: defaultCenter[1], zoom: map.getZoom() },
-      );
+      const center = map.getCenter();
+      onCursorChangeRef.current?.({
+        lon: center.lng,
+        lat: center.lat,
+        zoom: map.getZoom(),
+      });
     });
 
     mapRef.current = map;
@@ -378,15 +382,6 @@ export default function MapCanvas({ region, layers }: MapCanvasProps) {
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" aria-label="Peta interaktif Karawang" />
-
-      {cursorInfo && (
-        <div className="pointer-events-none absolute bottom-2 left-1/2 z-10 hidden -translate-x-1/2 rounded-md border border-border bg-background/90 px-2.5 py-1 text-[11px] text-foreground shadow-sm backdrop-blur-sm sm:block">
-          <span className="tabular-nums">
-            {cursorInfo.lat.toFixed(5)}° LS/LU, {cursorInfo.lon.toFixed(5)}° BT · Z{" "}
-            {cursorInfo.zoom.toFixed(1)}
-          </span>
-        </div>
-      )}
     </div>
   );
 }

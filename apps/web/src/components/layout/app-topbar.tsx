@@ -1,10 +1,12 @@
 "use client";
 
-import { MapPin, Menu, Search } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, MapPin, Menu, Search, X } from "lucide-react";
 
 import { StatusBadge } from "@/components/feedback/status-badge";
 import { Button } from "@/components/ui/button";
 import { useCurrentRegion, useOverview } from "@/lib/api/queries";
+import { publicEnv } from "@/lib/config/env";
 
 interface AppTopbarProps {
   onOpenMobileMenu: () => void;
@@ -12,15 +14,29 @@ interface AppTopbarProps {
 }
 
 export function AppTopbar({ onOpenMobileMenu, onOpenCommandPalette }: AppTopbarProps) {
+  const [protoInfoOpen, setProtoInfoOpen] = useState(false);
   const { data: region } = useCurrentRegion();
   const { data: overview, isLoading: overviewLoading } = useOverview();
+
+  useEffect(() => {
+    if (!protoInfoOpen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setProtoInfoOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [protoInfoOpen]);
 
   const freshnessStatus = overviewLoading
     ? "processing"
     : (overview?.freshness.status ?? "unavailable");
 
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-3 md:px-4">
+    <header className="relative flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-3 md:px-4">
       <div className="flex min-w-0 items-center gap-2">
         <Button
           type="button"
@@ -36,7 +52,7 @@ export function AppTopbar({ onOpenMobileMenu, onOpenCommandPalette }: AppTopbarP
         <button
           type="button"
           onClick={onOpenCommandPalette}
-          className="flex h-8 w-56 items-center justify-between gap-2 rounded-md border border-border bg-surface px-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground sm:w-72"
+          className="flex h-8 w-52 items-center justify-between gap-2 rounded-md border border-border bg-surface/80 px-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-surface hover:text-foreground sm:w-68"
         >
           <span className="inline-flex items-center gap-2 truncate">
             <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -49,19 +65,68 @@ export function AppTopbar({ onOpenMobileMenu, onOpenCommandPalette }: AppTopbarP
       </div>
 
       <div className="flex items-center gap-2">
-        <div className="hidden items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-xs text-foreground lg:flex">
+        <div
+          className="hidden items-center gap-1.5 text-xs text-muted-foreground lg:flex"
+          title={`CRS metrik EPSG:${region?.metric_epsg ?? 32748} · Zona waktu ${region?.timezone ?? "Asia/Jakarta"}`}
+        >
           <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          <span className="font-medium">{region?.name ?? "Kabupaten Karawang"}</span>
-          <span className="text-muted-foreground tabular-nums">
-            · EPSG:{region?.metric_epsg ?? 32748} · WIB
+          <span className="font-medium text-foreground">
+            {region?.name ?? "Kabupaten Karawang"}
           </span>
+          <span className="tabular-nums">· WIB</span>
         </div>
 
-        <div
-          className="flex items-center gap-1.5"
-          title={overview?.freshness.note ?? "Status ketersediaan data di database"}
-        >
-          <span className="hidden text-[11px] text-muted-foreground sm:inline">Data:</span>
+        {publicEnv.NEXT_PUBLIC_PROTOTYPE_MODE && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setProtoInfoOpen((prev) => !prev)}
+              aria-expanded={protoInfoOpen}
+              className="inline-flex items-center gap-1.5 rounded-md border border-warning/35 bg-warning/10 px-2 py-1 text-[11px] font-medium text-warning transition-colors hover:bg-warning/15"
+              title="Klik untuk melihat batasan status prototype"
+            >
+              <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>Prototype · Non-resmi</span>
+            </button>
+
+            {protoInfoOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setProtoInfoOpen(false)}
+                  aria-hidden="true"
+                />
+                <div
+                  role="dialog"
+                  aria-label="Informasi status prototype"
+                  className="absolute right-0 top-9 z-40 w-80 rounded-lg border border-border bg-background p-3.5 text-xs shadow-lg"
+                >
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                      <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-hidden="true" />
+                      Status Prototype (Pilot Karawang)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setProtoInfoOpen(false)}
+                      className="rounded p-0.5 text-muted-foreground hover:bg-surface hover:text-foreground"
+                      aria-label="Tutup informasi prototype"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <p className="leading-relaxed text-muted-foreground">
+                    Lingkungan pengembangan lokal dengan sebagian sumber publik non-resmi (ADR-035).{" "}
+                    <strong className="text-foreground">Bukan sistem peringatan dini resmi</strong>{" "}
+                    dan tidak menampilkan angka kedalaman atau prediksi banjir.
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        <div title={overview?.freshness.note ?? "Status ketersediaan data di database"}>
           <StatusBadge
             status={freshnessStatus}
             labelOverride={
@@ -69,7 +134,7 @@ export function AppTopbar({ onOpenMobileMenu, onOpenCommandPalette }: AppTopbarP
                 ? "Memeriksa"
                 : overview
                   ? `${overview.freshness.available_datasets}/${overview.freshness.total_planned_datasets} dataset`
-                  : "Belum terhubung"
+                  : "Offline"
             }
           />
         </div>

@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 
 import { BASEMAP_OPTIONS } from "@/features/map/basemaps";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { RegionCurrent } from "@/lib/api/types";
 import { useMapStore, type BasemapId } from "@/stores/map-store";
@@ -44,28 +43,28 @@ export function MapToolbar({ region }: MapToolbarProps) {
   ];
 
   return (
-    <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-wrap items-start justify-between gap-2">
-      <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-background/95 p-1.5 shadow-sm backdrop-blur-sm">
+    <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-center justify-between gap-2">
+      <div className="pointer-events-auto flex items-center gap-1 rounded-lg border border-border/90 bg-background/95 p-1 shadow-sm backdrop-blur-sm">
         {!leftPanelOpen && (
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="sm"
-            className="h-7 px-2 text-xs"
+            className="h-7 gap-1.5 px-2 text-xs"
             onClick={() => setLeftPanelOpen(true)}
             title="Tampilkan panel layer"
           >
-            <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-            Layer
+            <PanelLeftOpen className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+            <Layers className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            <span>Layer</span>
           </Button>
         )}
 
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="sm"
-          className="h-7 px-2 text-xs"
+          className="h-7 gap-1.5 px-2 text-xs font-medium"
           onClick={() =>
             requestView(
               { bbox: karawangBbox, pitch: is3dMode ? 52 : 0, bearing: is3dMode ? -18 : 0 },
@@ -74,30 +73,30 @@ export function MapToolbar({ region }: MapToolbarProps) {
           }
           title={region?.default_view.note ?? "Reset ke bbox perkiraan Kabupaten Karawang"}
         >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Reset Karawang</span>
+          <RotateCcw className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+          <span>Karawang</span>
           {region?.default_view.is_approximate !== false && (
-            <span className="rounded bg-warning/15 px-1 text-[10px] font-medium text-warning">
-              Perkiraan
-            </span>
+            <span className="text-[10px] font-normal text-warning">(perkiraan)</span>
           )}
         </Button>
 
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="sm"
-          className="h-7 px-2 text-xs"
+          className="h-7 gap-1.5 px-2 text-xs font-medium"
           onClick={() =>
             requestView({ bbox: hydroBbox, pitch: is3dMode ? 45 : 0, bearing: 0 }, "citarum")
           }
           title={region?.hydro_view.note ?? "Tampilkan seluruh wilayah hidrologis DAS Citarum"}
         >
-          <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+          <Compass className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
           <span>DAS Citarum</span>
         </Button>
 
-        <div className="flex items-center gap-1 border-l border-border pl-1.5">
+        <div className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+
+        <div className="flex items-center gap-1 pl-1">
           <MapIcon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
           <label htmlFor="basemap-select" className="sr-only">
             Pilih peta dasar
@@ -106,7 +105,7 @@ export function MapToolbar({ region }: MapToolbarProps) {
             id="basemap-select"
             value={basemapId}
             onChange={(e) => setBasemap(e.target.value as BasemapId)}
-            className="h-7 rounded border border-border bg-surface px-1.5 text-xs text-foreground outline-none focus:border-primary"
+            className="h-7 cursor-pointer rounded bg-transparent px-1 text-xs font-medium text-foreground outline-none hover:bg-surface focus:bg-surface"
           >
             {BASEMAP_OPTIONS.map((opt) => (
               <option key={opt.id} value={opt.id}>
@@ -117,9 +116,9 @@ export function MapToolbar({ region }: MapToolbarProps) {
         </div>
       </div>
 
-      <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-background/95 p-1.5 shadow-sm backdrop-blur-sm">
+      <div className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-border/90 bg-background/95 p-1 shadow-sm backdrop-blur-sm">
         <div
-          className="inline-flex rounded-md border border-border bg-surface p-0.5"
+          className="inline-flex rounded-md bg-surface p-0.5"
           role="group"
           aria-label="Mode proyeksi 2D atau 3D"
         >
@@ -128,7 +127,7 @@ export function MapToolbar({ region }: MapToolbarProps) {
             onClick={() => set3dMode(false)}
             className={`rounded px-2 py-0.5 text-xs font-medium transition-colors ${
               !is3dMode
-                ? "bg-primary text-primary-foreground"
+                ? "bg-primary text-primary-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -139,7 +138,7 @@ export function MapToolbar({ region }: MapToolbarProps) {
             onClick={() => set3dMode(true)}
             className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium transition-colors ${
               is3dMode
-                ? "bg-primary text-primary-foreground"
+                ? "bg-primary text-primary-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -149,13 +148,13 @@ export function MapToolbar({ region }: MapToolbarProps) {
         </div>
 
         {is3dMode && (
-          <div className="flex flex-wrap items-center gap-2 border-l border-border pl-2">
+          <div className="flex items-center gap-2 border-l border-border pl-2 pr-1">
             <label
               htmlFor="terrain-exag"
               className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
             >
               <Mountain className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Exag</span>
+              <span className="sr-only">Exaggeration</span>
             </label>
             <input
               id="terrain-exag"
@@ -165,34 +164,36 @@ export function MapToolbar({ region }: MapToolbarProps) {
               step={0.5}
               value={terrainExaggeration}
               onChange={(e) => setTerrainExaggeration(Number(e.target.value))}
-              className="h-1 w-16 accent-primary"
+              className="h-1 w-14 accent-primary"
             />
             <span className="text-[11px] font-medium text-foreground tabular-nums">
               {terrainExaggeration.toFixed(1)}×
             </span>
-            <Badge
-              variant="secondary"
-              className="px-1.5 py-0 text-[10px]"
+            <span
+              className="hidden items-center gap-1 text-[10px] text-muted-foreground xl:inline-flex"
               title="Terrain DEM 3D dari COG GLO-30 melalui TiTiler terrain-RGB akan aktif pada tahap P2–P3."
             >
               <Info className="h-3 w-3" aria-hidden="true" />
-              <span>Terrain DEM aktif di P3</span>
-            </Badge>
+              Terrain di P3
+            </span>
           </div>
         )}
 
         {!rightPanelOpen && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 px-2 text-xs"
-            onClick={() => setRightPanelOpen(true)}
-            title="Tampilkan metadata & inspector"
-          >
-            <PanelRightOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            Info
-          </Button>
+          <>
+            <div className="h-4 w-px bg-border" aria-hidden="true" />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 px-2 text-xs font-medium"
+              onClick={() => setRightPanelOpen(true)}
+              title="Buka panel metadata & inspector"
+            >
+              <PanelRightOpen className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              <span>Detail</span>
+            </Button>
+          </>
         )}
       </div>
     </div>

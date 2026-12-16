@@ -63,7 +63,7 @@ const INITIAL_DATA_STATE = {
   terrainExaggeration: 1.5,
   activePreset: "karawang" as CameraPresetId,
   leftPanelOpen: true,
-  rightPanelOpen: true,
+  rightPanelOpen: false,
   rightPanelTab: "metadata" as "metadata" | "inspector",
   viewCommand: null as MapViewCommand | null,
 };

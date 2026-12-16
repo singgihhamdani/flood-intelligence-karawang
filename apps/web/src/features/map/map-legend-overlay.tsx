@@ -1,7 +1,10 @@
 "use client";
 
-import { useMapStore } from "@/stores/map-store";
+import { useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+
 import type { MapLayer, RegionCurrent } from "@/lib/api/types";
+import { useMapStore } from "@/stores/map-store";
 
 interface MapLegendOverlayProps {
   layers: MapLayer[];
@@ -9,28 +12,44 @@ interface MapLegendOverlayProps {
 }
 
 export function MapLegendOverlay({ layers, region }: MapLegendOverlayProps) {
+  const [expanded, setExpanded] = useState(true);
   const visibleLayers = useMapStore((s) => s.visibleLayers);
   const activeLayers = layers.filter((layer) => Boolean(visibleLayers[layer.slug]));
 
-  return (
-    <div className="pointer-events-auto absolute bottom-3 left-3 z-10 max-w-xs rounded-lg border border-border bg-background/95 p-2.5 text-xs shadow-sm backdrop-blur-sm">
-      <div className="mb-1.5 font-semibold text-foreground">Legenda Peta</div>
+  // When no layers are active, render a single unobtrusive pill instead of a bulky legend card.
+  if (activeLayers.length === 0) {
+    return (
+      <div className="pointer-events-auto inline-flex items-center gap-2 rounded-md border border-border/90 bg-background/90 px-2.5 py-1 text-[11px] text-muted-foreground shadow-xs backdrop-blur-sm">
+        {region?.default_view.is_approximate !== false && (
+          <span className="inline-flex items-center gap-1.5 text-foreground">
+            <span className="inline-block h-2 w-3.5 shrink-0 rounded-xs border border-dashed border-primary bg-primary/10" />
+            <span>Bbox perkiraan Karawang</span>
+          </span>
+        )}
+        <span aria-hidden="true">·</span>
+        <span>Belum ada layer aktif</span>
+      </div>
+    );
+  }
 
-      {activeLayers.length === 0 ? (
-        <div className="space-y-1.5 text-[11px] text-muted-foreground">
-          {region?.default_view.is_approximate !== false && (
-            <div className="flex items-center gap-2 text-foreground">
-              <span className="inline-block h-2.5 w-4 shrink-0 rounded-xs border-2 border-dashed border-primary bg-primary/10" />
-              <span>Bbox perkiraan Kabupaten Karawang (sementara)</span>
-            </div>
-          )}
-          <p className="leading-snug">
-            Belum ada layer aktif. Klik ikon info pada daftar layer di kiri untuk meninjau pratinjau
-            legenda &amp; metadata.
-          </p>
-        </div>
-      ) : (
-        <div className="max-h-48 space-y-2.5 overflow-y-auto pr-1">
+  return (
+    <div className="pointer-events-auto w-60 rounded-lg border border-border/90 bg-background/95 text-xs shadow-sm backdrop-blur-sm">
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-semibold text-foreground"
+        aria-expanded={expanded}
+      >
+        <span>Legenda ({activeLayers.length})</span>
+        {expanded ? (
+          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+        ) : (
+          <ChevronUp className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+        )}
+      </button>
+
+      {expanded && (
+        <div className="max-h-48 space-y-2.5 overflow-y-auto border-t border-border/70 px-3 py-2">
           {activeLayers.map((layer) => (
             <div key={layer.slug} className="space-y-1">
               <div className="text-[11px] font-medium text-foreground">

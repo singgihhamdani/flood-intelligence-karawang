@@ -1,6 +1,6 @@
 "use client";
 
-import { Crosshair, FileText, PanelRightClose, X } from "lucide-react";
+import { AlertTriangle, Crosshair, FileText, X } from "lucide-react";
 
 import { DataOriginBadge } from "@/components/feedback/data-origin-badge";
 import { DataStateBoundary } from "@/components/feedback/data-state-boundary";
@@ -24,22 +24,20 @@ export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
 
   const selectedLayer = layers.find((l) => l.slug === selectedLayerSlug) ?? layers[0] ?? null;
 
-  const effectiveTab = activeTab;
-
   return (
     <aside
       aria-label="Panel Metadata Layer dan Inspector Fitur"
-      className="flex h-full w-76 shrink-0 flex-col border-l border-border bg-background"
+      className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-background"
     >
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-border px-2.5">
+      <div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-2.5">
         <div className="flex items-center gap-1" role="tablist">
           <button
             type="button"
             role="tab"
-            aria-selected={effectiveTab === "metadata"}
+            aria-selected={activeTab === "metadata"}
             onClick={() => setActiveTab("metadata")}
-            className={`inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors ${
-              effectiveTab === "metadata"
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              activeTab === "metadata"
                 ? "bg-accent text-accent-foreground"
                 : "text-muted-foreground hover:text-foreground"
             }`}
@@ -50,10 +48,10 @@ export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
           <button
             type="button"
             role="tab"
-            aria-selected={effectiveTab === "inspector"}
+            aria-selected={activeTab === "inspector"}
             onClick={() => setActiveTab("inspector")}
-            className={`inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors ${
-              effectiveTab === "inspector"
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              activeTab === "inspector"
                 ? "bg-accent text-accent-foreground"
                 : "text-muted-foreground hover:text-foreground"
             }`}
@@ -72,79 +70,83 @@ export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
           size="icon"
           className="h-7 w-7 text-muted-foreground"
           onClick={() => setRightPanelOpen(false)}
-          aria-label="Sembunyikan panel kanan"
-          title="Sembunyikan panel kanan"
+          aria-label="Tutup panel detail"
+          title="Tutup panel detail"
         >
-          <PanelRightClose className="h-4 w-4" />
+          <X className="h-4 w-4" />
         </Button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {effectiveTab === "metadata" ? (
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5">
+        {activeTab === "metadata" ? (
           selectedLayer ? (
-            <div className="space-y-3 text-xs">
-              <div className="space-y-1.5">
+            <div className="divide-y divide-border/70 text-xs">
+              <div className="space-y-2 pb-3.5">
                 <h2 className="text-sm font-semibold leading-snug text-foreground">
                   {selectedLayer.name}
                 </h2>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <StatusBadge status={selectedLayer.status} />
+                  <StatusBadge status={selectedLayer.status} domain="dataset" />
                   <DataOriginBadge
                     origin={selectedLayer.data_origin}
                     prototypeSource={selectedLayer.prototype_source}
                   />
                 </div>
+                {selectedLayer.unavailable_reason && (
+                  <p className="border-l-2 border-warning bg-warning/5 px-2.5 py-1.5 text-[11px] leading-relaxed text-foreground">
+                    {selectedLayer.unavailable_reason}
+                  </p>
+                )}
               </div>
 
-              {selectedLayer.unavailable_reason && (
-                <DataStateBoundary
-                  state="unavailable"
-                  title="Layer belum aktif di peta"
-                  description={selectedLayer.unavailable_reason}
-                />
-              )}
-
-              <dl className="space-y-2 rounded-md border border-border bg-surface p-2.5 text-[11px]">
+              <dl className="space-y-2.5 py-3.5 text-[11px]">
                 <div>
                   <dt className="text-muted-foreground">Penyedia / Sumber</dt>
-                  <dd className="font-medium text-foreground">{selectedLayer.source_provider}</dd>
+                  <dd className="mt-0.5 font-medium text-foreground">
+                    {selectedLayer.source_provider}
+                  </dd>
                 </div>
                 {selectedLayer.source_reference && (
                   <div>
                     <dt className="text-muted-foreground">Rujukan</dt>
-                    <dd className="font-mono text-[10px] text-foreground">
+                    <dd className="mt-0.5 font-mono text-[10px] text-foreground">
                       {selectedLayer.source_reference}
                     </dd>
                   </div>
                 )}
-                <div>
-                  <dt className="text-muted-foreground">Resolusi / Skala</dt>
-                  <dd className="text-foreground">{selectedLayer.resolution_note}</dd>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <dt className="text-muted-foreground">Periode</dt>
+                    <dd className="mt-0.5 text-foreground">{selectedLayer.period_note}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Pembaruan</dt>
+                    <dd className="mt-0.5 text-foreground tabular-nums">
+                      {formatWibDateTime(selectedLayer.updated_at)}
+                    </dd>
+                  </div>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Periode</dt>
-                  <dd className="text-foreground">{selectedLayer.period_note}</dd>
+                  <dt className="text-muted-foreground">Resolusi / Skala</dt>
+                  <dd className="mt-0.5 text-foreground">{selectedLayer.resolution_note}</dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">Lisensi &amp; Visibilitas</dt>
-                  <dd className="text-foreground">
-                    {selectedLayer.license} · <code>{selectedLayer.visibility}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Pembaruan</dt>
-                  <dd className="text-foreground tabular-nums">
-                    {formatWibDateTime(selectedLayer.updated_at)}
+                  <dd className="mt-0.5 text-foreground">
+                    {selectedLayer.license} ·{" "}
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {selectedLayer.visibility}
+                    </span>
                   </dd>
                 </div>
               </dl>
 
-              <div className="space-y-1.5 rounded-md border border-border bg-background p-2.5">
+              <div className="space-y-2 py-3.5">
                 <div className="text-[11px] font-semibold text-foreground">
                   Legenda: {selectedLayer.legend.title}
                   {selectedLayer.legend.unit ? ` (${selectedLayer.legend.unit})` : ""}
                 </div>
-                <ul className="space-y-1">
+                <ul className="space-y-1.5">
                   {selectedLayer.legend.items.map((item) => (
                     <li key={item.label} className="flex items-center gap-2 text-[11px]">
                       <span
@@ -163,9 +165,12 @@ export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
                 </ul>
               </div>
 
-              <div className="rounded-md border border-warning/30 bg-warning/5 p-2.5 text-[11px]">
-                <div className="font-semibold text-foreground">Keterbatasan Data</div>
-                <p className="mt-0.5 leading-relaxed text-muted-foreground">
+              <div className="pt-3.5 text-[11px]">
+                <div className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                  <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-hidden="true" />
+                  <span>Keterbatasan Data</span>
+                </div>
+                <p className="mt-1 leading-relaxed text-muted-foreground">
                   {selectedLayer.limitations}
                 </p>
               </div>
@@ -181,7 +186,7 @@ export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
           <div className="space-y-3 text-xs">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="text-[10px] font-medium uppercase text-muted-foreground">
+                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                   Fitur Terpilih
                 </p>
                 <h3 className="text-sm font-semibold text-foreground">
@@ -201,15 +206,17 @@ export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
             </div>
 
             {inspectedFeature.lngLat && (
-              <div className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-[11px] tabular-nums">
-                Koordinat: {inspectedFeature.lngLat[1].toFixed(5)}°,{" "}
-                {inspectedFeature.lngLat[0].toFixed(5)}°
+              <div className="rounded-md bg-surface px-2.5 py-1.5 text-[11px] text-muted-foreground tabular-nums">
+                Koordinat:{" "}
+                <span className="font-medium text-foreground">
+                  {inspectedFeature.lngLat[1].toFixed(5)}°, {inspectedFeature.lngLat[0].toFixed(5)}°
+                </span>
               </div>
             )}
 
-            <dl className="divide-y divide-border rounded-md border border-border bg-background text-[11px]">
+            <dl className="divide-y divide-border/70 text-[11px]">
               {Object.entries(inspectedFeature.properties).map(([key, val]) => (
-                <div key={key} className="flex justify-between gap-2 px-2.5 py-1.5">
+                <div key={key} className="flex justify-between gap-3 py-1.5">
                   <dt className="font-medium text-muted-foreground">{key}</dt>
                   <dd className="text-right text-foreground tabular-nums">{String(val ?? "—")}</dd>
                 </div>

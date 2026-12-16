@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Info, Layers, PanelLeftClose } from "lucide-react";
 
-import { DataOriginBadge } from "@/components/feedback/data-origin-badge";
 import { DataStateBoundary } from "@/components/feedback/data-state-boundary";
 import { StatusBadge } from "@/components/feedback/status-badge";
 import { Button } from "@/components/ui/button";
-import type { LayerGroup, MapLayer } from "@/lib/api/types";
+import type { LayerGroup, LayerGroupCode, MapLayer } from "@/lib/api/types";
+import { getDataOriginDescriptor, getStatusDescriptor } from "@/lib/status/registry";
 import { cn } from "@/lib/utils";
 import { useMapStore } from "@/stores/map-store";
 
@@ -19,6 +19,12 @@ interface LayerManagerPanelProps {
   onRetry: () => void;
 }
 
+const DEFAULT_EXPANDED_GROUPS: ReadonlySet<LayerGroupCode> = new Set([
+  "administrative",
+  "rivers_hydrology",
+  "inundation_hotspots",
+]);
+
 export function LayerManagerPanel({
   groups,
   layers,
@@ -26,7 +32,7 @@ export function LayerManagerPanel({
   isError,
   onRetry,
 }: LayerManagerPanelProps) {
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [groupOpenOverrides, setGroupOpenOverrides] = useState<Record<string, boolean>>({});
 
   const visibleLayers = useMapStore((s) => s.visibleLayers);
   const layerOpacities = useMapStore((s) => s.layerOpacities);
@@ -36,27 +42,32 @@ export function LayerManagerPanel({
   const selectLayer = useMapStore((s) => s.selectLayer);
   const setLeftPanelOpen = useMapStore((s) => s.setLeftPanelOpen);
 
-  const toggleGroup = (code: string) => {
-    setCollapsedGroups((prev) => ({ ...prev, [code]: !prev[code] }));
+  const isGroupExpanded = (code: LayerGroupCode) =>
+    groupOpenOverrides[code] ?? DEFAULT_EXPANDED_GROUPS.has(code);
+
+  const toggleGroup = (code: LayerGroupCode) => {
+    setGroupOpenOverrides((prev) => ({
+      ...prev,
+      [code]: !(prev[code] ?? DEFAULT_EXPANDED_GROUPS.has(code)),
+    }));
   };
 
   const activeCount = Object.values(visibleLayers).filter(Boolean).length;
-  const availableCount = layers.filter(
-    (l) => l.status === "available" || l.status === "stale",
-  ).length;
 
   return (
     <aside
       aria-label="Manajer Layer Peta"
-      className="flex h-full w-72 shrink-0 flex-col border-r border-border bg-background"
+      className="flex h-full w-64 shrink-0 flex-col border-r border-border bg-background"
     >
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-border px-3">
+      <div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-3">
         <div className="flex items-center gap-2">
-          <Layers className="h-4 w-4 text-primary" aria-hidden="true" />
-          <span className="text-xs font-semibold text-foreground">Layer Peta (9 Grup)</span>
-          <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
-            {activeCount} aktif · {availableCount}/{layers.length} siap
-          </span>
+          <Layers className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          <span className="text-xs font-semibold text-foreground">Layer Peta</span>
+          {activeCount > 0 && (
+            <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary tabular-nums">
+              {activeCount} aktif
+            </span>
+          )}
         </div>
         <Button
           type="button"
@@ -71,58 +82,73 @@ export function LayerManagerPanel({
         </Button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {isLoading ? (
-          <DataStateBoundary state="loading" title="Memuat katalog layer..." />
+          <div className="p-3">
+            <DataStateBoundary state="loading" title="Memuat katalog layer..." />
+          </div>
         ) : isError ? (
-          <DataStateBoundary state="error" title="Gagal memuat /api/v1/layers" onRetry={onRetry} />
+          <div className="p-3">
+            <DataStateBoundary
+              state="error"
+              title="Gagal memuat /api/v1/layers"
+              onRetry={onRetry}
+            />
+          </div>
         ) : (
-          <div className="space-y-1.5">
+          <div className="divide-y divide-border/70">
             {groups.map((group) => {
               const groupLayers = layers.filter((l) => l.group_code === group.code);
-              const isCollapsed = Boolean(collapsedGroups[group.code]);
+              const expanded = isGroupExpanded(group.code);
               const groupAvailable = groupLayers.filter(
                 (l) => l.status === "available" || l.status === "stale",
               ).length;
 
               return (
-                <div
-                  key={group.code}
-                  className="overflow-hidden rounded-md border border-border bg-surface/60"
-                >
+                <section key={group.code}>
                   <button
                     type="button"
                     onClick={() => toggleGroup(group.code)}
-                    className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left text-xs font-semibold text-foreground hover:bg-surface"
-                    aria-expanded={!isCollapsed}
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface"
+                    aria-expanded={expanded}
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
-                      {isCollapsed ? (
-                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                      ) : (
+                      {expanded ? (
                         <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                       )}
                       <span className="truncate">{group.label}</span>
                     </span>
-                    <span className="shrink-0 text-[10px] font-normal text-muted-foreground tabular-nums">
-                      {groupAvailable}/{groupLayers.length}
+                    <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">
+                      {groupAvailable > 0
+                        ? `${groupAvailable}/${groupLayers.length}`
+                        : groupLayers.length}
                     </span>
                   </button>
 
-                  {!isCollapsed && (
-                    <div className="divide-y divide-border border-t border-border bg-background">
+                  {expanded && (
+                    <div className="space-y-0.5 bg-surface/40 px-2 pb-2 pt-0.5">
                       {groupLayers.map((layer) => {
                         const canToggle = layer.status === "available" || layer.status === "stale";
                         const isVisible = Boolean(visibleLayers[layer.slug]);
                         const opacity = layerOpacities[layer.slug] ?? layer.default_opacity;
                         const isSelected = selectedLayerSlug === layer.slug;
+                        const statusDesc = getStatusDescriptor(layer.status, "dataset");
+                        const StatusIcon = statusDesc.icon;
+                        const originDesc = getDataOriginDescriptor(layer.data_origin);
+                        const highlightBadge =
+                          layer.is_demo ||
+                          layer.status === "available" ||
+                          layer.status === "stale" ||
+                          layer.status === "failed";
 
                         return (
                           <div
                             key={layer.slug}
                             className={cn(
-                              "space-y-1.5 px-2.5 py-2 transition-colors",
-                              isSelected && "bg-accent/50",
+                              "group rounded-md px-2 py-1.5 transition-colors hover:bg-background",
+                              isSelected && "bg-accent/70 hover:bg-accent/70",
                             )}
                           >
                             <div className="flex items-start gap-2">
@@ -137,21 +163,59 @@ export function LayerManagerPanel({
                                     ? `Tampilkan atau sembunyikan ${layer.name}`
                                     : (layer.unavailable_reason ?? "Data belum tersedia")
                                 }
-                                className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-input accent-primary disabled:cursor-not-allowed disabled:opacity-40"
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-input accent-primary disabled:cursor-not-allowed disabled:opacity-35"
                               />
                               <button
                                 type="button"
                                 onClick={() => selectLayer(layer.slug)}
                                 className="min-w-0 flex-1 text-left"
                               >
-                                <div className="text-xs font-medium leading-snug text-foreground hover:text-primary">
+                                <div
+                                  className={cn(
+                                    "text-xs leading-snug",
+                                    canToggle
+                                      ? "font-medium text-foreground"
+                                      : "font-normal text-foreground/85",
+                                  )}
+                                >
                                   {layer.name}
+                                </div>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground">
+                                  {highlightBadge ? (
+                                    <StatusBadge
+                                      status={layer.is_demo ? "demo" : layer.status}
+                                      domain="dataset"
+                                      labelOverride={layer.is_demo ? "DEMO DATA" : undefined}
+                                      className="px-1.5 py-0 text-[10px]"
+                                    />
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1">
+                                      <StatusIcon
+                                        className="h-2.5 w-2.5 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <span>{statusDesc.label}</span>
+                                    </span>
+                                  )}
+                                  <span aria-hidden="true">·</span>
+                                  <span>{originDesc.label}</span>
+                                  {layer.prototype_source && !layer.is_demo && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="text-warning">Non-resmi</span>
+                                    </>
+                                  )}
                                 </div>
                               </button>
                               <button
                                 type="button"
                                 onClick={() => selectLayer(layer.slug)}
-                                className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-surface hover:text-foreground"
+                                className={cn(
+                                  "shrink-0 rounded p-1 text-muted-foreground transition-opacity hover:bg-surface hover:text-foreground",
+                                  isSelected
+                                    ? "opacity-100 text-primary"
+                                    : "opacity-60 group-hover:opacity-100",
+                                )}
                                 aria-label={`Lihat metadata ${layer.name}`}
                                 title="Lihat metadata & legenda"
                               >
@@ -159,20 +223,8 @@ export function LayerManagerPanel({
                               </button>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-1 pl-5">
-                              <StatusBadge
-                                status={layer.status}
-                                className="px-1.5 py-0 text-[10px]"
-                              />
-                              <DataOriginBadge
-                                origin={layer.data_origin}
-                                prototypeSource={layer.prototype_source}
-                                className="[&>span]:px-1.5 [&>span]:py-0 [&>span]:text-[10px]"
-                              />
-                            </div>
-
                             {canToggle && isVisible && (
-                              <div className="flex items-center gap-2 pl-5 pt-0.5">
+                              <div className="mt-1.5 flex items-center gap-2 pl-5">
                                 <label
                                   htmlFor={`opacity-${layer.slug}`}
                                   className="text-[10px] text-muted-foreground"
@@ -201,7 +253,7 @@ export function LayerManagerPanel({
                       })}
                     </div>
                   )}
-                </div>
+                </section>
               );
             })}
           </div>

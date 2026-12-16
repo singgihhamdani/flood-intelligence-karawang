@@ -2,6 +2,7 @@
 
 import {
   Box,
+  Building2,
   Compass,
   Info,
   Layers,
@@ -25,12 +26,14 @@ export function MapToolbar({ region }: MapToolbarProps) {
   const basemapId = useMapStore((s) => s.basemapId);
   const is3dMode = useMapStore((s) => s.is3dMode);
   const terrainExaggeration = useMapStore((s) => s.terrainExaggeration);
+  const show3dBuildings = useMapStore((s) => s.show3dBuildings);
   const leftPanelOpen = useMapStore((s) => s.leftPanelOpen);
   const rightPanelOpen = useMapStore((s) => s.rightPanelOpen);
 
   const setBasemap = useMapStore((s) => s.setBasemap);
   const set3dMode = useMapStore((s) => s.set3dMode);
   const setTerrainExaggeration = useMapStore((s) => s.setTerrainExaggeration);
+  const setShow3dBuildings = useMapStore((s) => s.setShow3dBuildings);
   const setLeftPanelOpen = useMapStore((s) => s.setLeftPanelOpen);
   const setRightPanelOpen = useMapStore((s) => s.setRightPanelOpen);
   const requestView = useMapStore((s) => s.requestView);
@@ -169,11 +172,30 @@ export function MapToolbar({ region }: MapToolbarProps) {
             <span className="text-[11px] font-medium text-foreground tabular-nums">
               {terrainExaggeration.toFixed(1)}×
             </span>
+            <button
+              type="button"
+              disabled={basemapId === "osm-raster"}
+              onClick={() => setShow3dBuildings(!show3dBuildings)}
+              aria-pressed={show3dBuildings && basemapId !== "osm-raster"}
+              title={
+                basemapId === "osm-raster"
+                  ? "Bangunan 3D memerlukan peta dasar vektor (Positron atau Bright)."
+                  : "Tampilkan ekstrusi bangunan 3D dari OpenFreeMap/OSM (muncul pada zoom >= 14.5; tinggi default indikatif bila belum bertag di OSM)."
+              }
+              className={`inline-flex h-6 items-center gap-1 rounded border px-1.5 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                show3dBuildings && basemapId !== "osm-raster"
+                  ? "border-primary/40 bg-primary/10 text-primary"
+                  : "border-border bg-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Building2 className="h-3 w-3" aria-hidden="true" />
+              <span>Bangunan 3D</span>
+            </button>
             <span
               className="hidden items-center gap-1 text-[10px] text-muted-foreground xl:inline-flex"
               title={
                 region?.terrain_tile_url
-                  ? "Terrain 3D aktif menggunakan DEM Copernicus GLO-30 (30 m) melalui TiTiler Terrarium."
+                  ? "Terrain 3D & hillshade dinamis aktif menggunakan DEM Copernicus GLO-30 (30 m) melalui TiTiler Terrarium."
                   : "Terrain DEM 3D membutuhkan impor COG GLO-30 (N2)."
               }
             >

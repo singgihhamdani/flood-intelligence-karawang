@@ -79,6 +79,10 @@ describe("useMapStore", () => {
 
     useMapStore.getState().setTerrainExaggeration(0.2);
     expect(useMapStore.getState().terrainExaggeration).toBe(1);
+
+    expect(useMapStore.getState().show3dBuildings).toBe(true);
+    useMapStore.getState().setShow3dBuildings(false);
+    expect(useMapStore.getState().show3dBuildings).toBe(false);
   });
 
   it("keeps right panel closed by default and opens it on matching tab when selecting a layer or feature", () => {

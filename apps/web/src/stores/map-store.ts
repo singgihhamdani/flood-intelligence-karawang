@@ -30,6 +30,7 @@ export interface MapStoreState {
   inspectedFeature: InspectedFeature | null;
   is3dMode: boolean;
   terrainExaggeration: number;
+  show3dBuildings: boolean;
   activePreset: CameraPresetId;
   leftPanelOpen: boolean;
   rightPanelOpen: boolean;
@@ -44,6 +45,7 @@ export interface MapStoreState {
   setInspectedFeature: (feature: InspectedFeature | null) => void;
   set3dMode: (enabled: boolean) => void;
   setTerrainExaggeration: (value: number) => void;
+  setShow3dBuildings: (enabled: boolean) => void;
   setLeftPanelOpen: (open: boolean) => void;
   setRightPanelOpen: (open: boolean) => void;
   setRightPanelTab: (tab: "metadata" | "inspector") => void;
@@ -61,6 +63,7 @@ const INITIAL_DATA_STATE = {
   inspectedFeature: null as InspectedFeature | null,
   is3dMode: false,
   terrainExaggeration: 1.5,
+  show3dBuildings: true,
   activePreset: "karawang" as CameraPresetId,
   leftPanelOpen: true,
   rightPanelOpen: false,
@@ -140,6 +143,8 @@ export const useMapStore = create<MapStoreState>((set) => ({
     set({
       terrainExaggeration: Math.min(3, Math.max(1, Number(value.toFixed(1)))),
     }),
+
+  setShow3dBuildings: (enabled) => set({ show3dBuildings: enabled }),
 
   setLeftPanelOpen: (open) => set({ leftPanelOpen: open }),
   setRightPanelOpen: (open) => set({ rightPanelOpen: open }),

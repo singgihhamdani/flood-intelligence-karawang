@@ -1,0 +1,97 @@
+import { beforeEach, describe, expect, it } from "vitest";
+
+import type { MapLayer } from "@/lib/api/types";
+import { useMapStore } from "./map-store";
+
+function makeLayer(overrides: Partial<MapLayer>): MapLayer {
+  return {
+    id: "layer-1",
+    slug: "sample-layer",
+    name: "Sample Layer",
+    group_code: "administrative",
+    layer_type: "geojson",
+    status: "unavailable",
+    data_origin: "reported",
+    prototype_source: true,
+    is_demo: false,
+    visibility: "internal",
+    source_provider: "HDX",
+    source_reference: "PD-01",
+    resolution_note: "ADM4",
+    period_note: "2025",
+    updated_at: null,
+    license: "CC BY-IGO",
+    limitations: "Prototype",
+    unavailable_reason: "Belum diimpor",
+    default_visible: true,
+    default_opacity: 0.8,
+    is_temporal: false,
+    min_zoom: 0,
+    max_zoom: 20,
+    sort_order: 1,
+    source_config: {},
+    style: {},
+    legend: { title: "Legend", items: [] },
+    ...overrides,
+  };
+}
+
+describe("useMapStore", () => {
+  beforeEach(() => {
+    useMapStore.getState().resetState();
+  });
+
+  it("keeps unavailable layers hidden even if default_visible is true", () => {
+    useMapStore.getState().syncFromRegistry([
+      makeLayer({ slug: "unavail", status: "unavailable", default_visible: true }),
+      makeLayer({
+        slug: "avail",
+        status: "available",
+        default_visible: true,
+        default_opacity: 0.6,
+      }),
+    ]);
+
+    const state = useMapStore.getState();
+    expect(state.visibleLayers["unavail"]).toBe(false);
+    expect(state.visibleLayers["avail"]).toBe(true);
+    expect(state.layerOpacities["avail"]).toBe(0.6);
+  });
+
+  it("toggles layers and clamps opacity between 0 and 1", () => {
+    useMapStore.getState().toggleLayer("demo", true);
+    expect(useMapStore.getState().visibleLayers["demo"]).toBe(true);
+
+    useMapStore.getState().setLayerOpacity("demo", 1.5);
+    expect(useMapStore.getState().layerOpacities["demo"]).toBe(1);
+
+    useMapStore.getState().setLayerOpacity("demo", -0.2);
+    expect(useMapStore.getState().layerOpacities["demo"]).toBe(0);
+  });
+
+  it("switches 2D/3D mode and clamps terrain exaggeration between 1 and 3", () => {
+    useMapStore.getState().set3dMode(true);
+    expect(useMapStore.getState().is3dMode).toBe(true);
+    expect(useMapStore.getState().viewCommand?.pitch).toBeGreaterThan(0);
+
+    useMapStore.getState().setTerrainExaggeration(5);
+    expect(useMapStore.getState().terrainExaggeration).toBe(3);
+
+    useMapStore.getState().setTerrainExaggeration(0.2);
+    expect(useMapStore.getState().terrainExaggeration).toBe(1);
+  });
+
+  it("opens right panel on matching tab when selecting a layer or feature", () => {
+    useMapStore.getState().setRightPanelOpen(false);
+    useMapStore.getState().selectLayer("karawang-admin-boundaries");
+    expect(useMapStore.getState().rightPanelOpen).toBe(true);
+    expect(useMapStore.getState().rightPanelTab).toBe("metadata");
+
+    useMapStore.getState().setInspectedFeature({
+      layerSlug: "demo",
+      layerName: "DEMO",
+      properties: { id: 1 },
+    });
+    expect(useMapStore.getState().rightPanelTab).toBe("inspector");
+  });
+});

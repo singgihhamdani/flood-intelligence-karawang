@@ -14,6 +14,8 @@ dependencies = [
     "pydantic-settings>=2.7.1,<3.0",
     "pyogrio>=0.10.0,<1.0",
     "pyproj>=3.7.0,<4.0",
+    "rasterio>=1.4.3,<2.0",
+    "rio-cogeo>=5.4.0,<8.0",
     "shapely>=2.0.7,<3.0",
     "sqlalchemy>=2.0.38,<3.0",
     "structlog>=25.1.0,<26.0",
@@ -55,7 +57,7 @@ warn_redundant_casts = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["geoalchemy2.*", "geopandas.*", "pyogrio.*", "shapely.*", "pyproj.*"]
+module = ["geoalchemy2.*", "geopandas.*", "pyogrio.*", "shapely.*", "pyproj.*", "rasterio.*", "rio_cogeo.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

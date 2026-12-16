@@ -15,6 +15,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { AlertTriangle } from "lucide-react";
 
 import { getBasemapOption } from "@/features/map/basemaps";
+import { computeCanonicalZOrder, computeHitTestPriority } from "@/features/map/layer-order";
 import type { MapLayer, RegionCurrent } from "@/lib/api/types";
 import { useMapStore } from "@/stores/map-store";
 
@@ -129,15 +130,17 @@ function buildMatchColorExpression(
   return expr as ExpressionSpecification;
 }
 
-function findFirstVectorOverlayId(map: MapLibreMap): string | undefined {
-  const styleLayers = map.getStyle()?.layers ?? [];
-  const found = styleLayers.find(
-    (lyr) =>
-      lyr.id.startsWith("fip-fill-") ||
-      lyr.id.startsWith("fip-line-") ||
-      lyr.id.startsWith("fip-circle-"),
-  );
-  return found?.id;
+/**
+ * Re-applies canonical bottom-to-top MapLibre Z-order (Raster -> Polygon -> Line -> Point)
+ * so asynchronous GeoJSON fetches can never draw polygons over lines or points.
+ */
+function enforceOverlayZOrder(map: MapLibreMap, layers: MapLayer[]) {
+  const orderedIds = computeCanonicalZOrder(layers);
+  for (const layerId of orderedIds) {
+    if (map.getLayer(layerId)) {
+      map.moveLayer(layerId);
+    }
+  }
 }
 
 export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasProps) {
@@ -146,19 +149,36 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
   const styleReadyRef = useRef(false);
   const geojsonCacheRef = useRef<Record<string, GeoJsonPayload>>({});
   const lastCommandIdRef = useRef<number>(0);
+
   const onCursorChangeRef = useRef(onCursorChange);
-  useEffect(() => {
-    onCursorChangeRef.current = onCursorChange;
-  }, [onCursorChange]);
-
-  const [webglError, setWebglError] = useState<string | null>(null);
-  const [styleRevision, setStyleRevision] = useState(0);
-
+  const layersRef = useRef(layers);
   const basemapId = useMapStore((s) => s.basemapId);
   const visibleLayers = useMapStore((s) => s.visibleLayers);
   const layerOpacities = useMapStore((s) => s.layerOpacities);
   const viewCommand = useMapStore((s) => s.viewCommand);
   const setInspectedFeature = useMapStore((s) => s.setInspectedFeature);
+
+  const visibleLayersRef = useRef(visibleLayers);
+  const setInspectedFeatureRef = useRef(setInspectedFeature);
+
+  useEffect(() => {
+    onCursorChangeRef.current = onCursorChange;
+  }, [onCursorChange]);
+
+  useEffect(() => {
+    layersRef.current = layers;
+  }, [layers]);
+
+  useEffect(() => {
+    visibleLayersRef.current = visibleLayers;
+  }, [visibleLayers]);
+
+  useEffect(() => {
+    setInspectedFeatureRef.current = setInspectedFeature;
+  }, [setInspectedFeature]);
+
+  const [webglError, setWebglError] = useState<string | null>(null);
+  const [styleRevision, setStyleRevision] = useState(0);
 
   // Initialize MapLibre once on client mount
   useEffect(() => {
@@ -206,6 +226,15 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     map.addControl(new ScaleControl({ maxWidth: 120, unit: "metric" }), "bottom-right");
     map.addControl(new NavigationControl({ visualizePitch: true }), "bottom-right");
 
+    const getMountedInteractiveTargets = () => {
+      if (!styleReadyRef.current) {
+        return [];
+      }
+      return computeHitTestPriority(layersRef.current, visibleLayersRef.current).filter((target) =>
+        Boolean(map.getLayer(target.mapLayerId)),
+      );
+    };
+
     const onStyleLoad = () => {
       styleReadyRef.current = true;
       syncApproxBoundaryOverlay(map, region);
@@ -218,10 +247,48 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
         lat: event.lngLat.lat,
         zoom: map.getZoom(),
       });
+
+      const targets = getMountedInteractiveTargets();
+      if (targets.length === 0) {
+        map.getCanvas().style.cursor = "";
+        return;
+      }
+      const hits = map.queryRenderedFeatures(event.point, {
+        layers: targets.map((t) => t.mapLayerId),
+      });
+      map.getCanvas().style.cursor = hits.length > 0 ? "pointer" : "";
+    };
+
+    // Single centralized click handler with strict Point -> Line -> Polygon priority.
+    const onMapClick = (event: MapMouseEvent) => {
+      const targets = getMountedInteractiveTargets();
+      if (targets.length === 0) {
+        return;
+      }
+      const hits = map.queryRenderedFeatures(event.point, {
+        layers: targets.map((t) => t.mapLayerId),
+      });
+      if (hits.length === 0) {
+        return;
+      }
+
+      for (const target of targets) {
+        const matched = hits.find((feat) => feat.layer?.id === target.mapLayerId);
+        if (matched) {
+          setInspectedFeatureRef.current({
+            layerSlug: target.layer.slug,
+            layerName: target.layer.name,
+            properties: (matched.properties ?? {}) as Record<string, unknown>,
+            lngLat: [event.lngLat.lng, event.lngLat.lat],
+          });
+          return;
+        }
+      }
     };
 
     map.on("style.load", onStyleLoad);
     map.on("mousemove", onMouseMove);
+    map.on("click", onMapClick);
     map.on("zoomend", () => {
       const center = map.getCenter();
       onCursorChangeRef.current?.({
@@ -300,7 +367,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     });
   }, [viewCommand]);
 
-  // Sync available GeoJSON & Raster Tile (TiTiler COG) layers
+  // Sync available GeoJSON & Raster Tile (TiTiler COG) layers with deterministic Z-order
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReadyRef.current) {
@@ -308,27 +375,6 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     }
 
     let cancelled = false;
-
-    const bindInspectInteraction = (targetLayerId: string, layer: MapLayer) => {
-      map.on("click", targetLayerId, (event) => {
-        const feature = event.features?.[0];
-        if (!feature) {
-          return;
-        }
-        setInspectedFeature({
-          layerSlug: layer.slug,
-          layerName: layer.name,
-          properties: (feature.properties ?? {}) as Record<string, unknown>,
-          lngLat: [event.lngLat.lng, event.lngLat.lat],
-        });
-      });
-      map.on("mouseenter", targetLayerId, () => {
-        map.getCanvas().style.cursor = "pointer";
-      });
-      map.on("mouseleave", targetLayerId, () => {
-        map.getCanvas().style.cursor = "";
-      });
-    };
 
     const syncRasterLayer = (layer: MapLayer) => {
       const tileTemplate =
@@ -365,23 +411,19 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
       }
 
       if (!map.getLayer(rasterLayerId)) {
-        // Place raster layers below vector overlays so boundaries and rivers stay sharp on top.
-        const beforeId = findFirstVectorOverlayId(map);
-        map.addLayer(
-          {
-            id: rasterLayerId,
-            type: "raster",
-            source: sourceId,
-            paint: {
-              "raster-opacity": opacity,
-            },
+        map.addLayer({
+          id: rasterLayerId,
+          type: "raster",
+          source: sourceId,
+          paint: {
+            "raster-opacity": opacity,
           },
-          beforeId,
-        );
+        });
       } else {
         map.setLayoutProperty(rasterLayerId, "visibility", "visible");
         map.setPaintProperty(rasterLayerId, "raster-opacity", opacity);
       }
+      enforceOverlayZOrder(map, layersRef.current);
     };
 
     const syncGeoJsonLayer = async (layer: MapLayer) => {
@@ -456,11 +498,11 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
               "circle-stroke-color": "#FFFFFF",
             },
           });
-          bindInspectInteraction(circleLayerId, layer);
         } else {
           map.setLayoutProperty(circleLayerId, "visibility", "visible");
           map.setPaintProperty(circleLayerId, "circle-opacity", opacity);
         }
+        enforceOverlayZOrder(map, layersRef.current);
         return;
       }
 
@@ -481,11 +523,11 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
               "line-opacity": opacity,
             },
           });
-          bindInspectInteraction(lineLayerId, layer);
         } else {
           map.setLayoutProperty(lineLayerId, "visibility", "visible");
           map.setPaintProperty(lineLayerId, "line-opacity", opacity);
         }
+        enforceOverlayZOrder(map, layersRef.current);
         return;
       }
 
@@ -499,6 +541,10 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
       const baseFillOpacity =
         typeof layer.style.fillOpacity === "number" ? layer.style.fillOpacity : 0.25;
       const lineWidth = typeof layer.style.lineWidth === "number" ? layer.style.lineWidth : 1.5;
+      const computedFillOpacity = Math.min(
+        0.85,
+        baseFillOpacity * (opacity / Math.max(layer.default_opacity, 0.1)),
+      );
 
       if (!map.getLayer(fillLayerId)) {
         map.addLayer({
@@ -507,20 +553,12 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
           source: sourceId,
           paint: {
             "fill-color": fillColor,
-            "fill-opacity": Math.min(
-              0.85,
-              baseFillOpacity * (opacity / Math.max(layer.default_opacity, 0.1)),
-            ),
+            "fill-opacity": computedFillOpacity,
           },
         });
-        bindInspectInteraction(fillLayerId, layer);
       } else {
         map.setLayoutProperty(fillLayerId, "visibility", "visible");
-        map.setPaintProperty(
-          fillLayerId,
-          "fill-opacity",
-          Math.min(0.85, baseFillOpacity * (opacity / Math.max(layer.default_opacity, 0.1))),
-        );
+        map.setPaintProperty(fillLayerId, "fill-opacity", computedFillOpacity);
       }
 
       if (!map.getLayer(lineLayerId)) {
@@ -565,27 +603,26 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
             map.addSource(villageSourceId, { type: "geojson", data: vfc });
           }
           if (!map.getLayer(villageLineId)) {
-            map.addLayer(
-              {
-                id: villageLineId,
-                type: "line",
-                source: villageSourceId,
-                minzoom: 10.5,
-                paint: {
-                  "line-color": "#64748B",
-                  "line-width": 0.75,
-                  "line-dasharray": [2, 2],
-                  "line-opacity": Math.min(0.85, opacity),
-                },
+            map.addLayer({
+              id: villageLineId,
+              type: "line",
+              source: villageSourceId,
+              minzoom: 10.5,
+              paint: {
+                "line-color": "#64748B",
+                "line-width": 0.75,
+                "line-dasharray": [2, 2],
+                "line-opacity": Math.min(0.85, opacity),
               },
-              lineLayerId,
-            );
+            });
           } else {
             map.setLayoutProperty(villageLineId, "visibility", "visible");
             map.setPaintProperty(villageLineId, "line-opacity", Math.min(0.85, opacity));
           }
         }
       }
+
+      enforceOverlayZOrder(map, layersRef.current);
     };
 
     for (const layer of layers) {
@@ -602,7 +639,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     return () => {
       cancelled = true;
     };
-  }, [layers, visibleLayers, layerOpacities, styleRevision, setInspectedFeature]);
+  }, [layers, visibleLayers, layerOpacities, styleRevision]);
 
   if (webglError) {
     return (

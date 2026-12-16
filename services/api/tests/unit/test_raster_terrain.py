@@ -4,16 +4,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import geopandas as gpd
 import numpy as np
 import pytest
 from rasterio.crs import CRS
 from rasterio.transform import from_origin
+from shapely.geometry import LineString
 
 from app.geoprocessing.raster.cog import write_cog
 from app.geoprocessing.raster.terrain import (
+    compute_exact_euclidean_distance,
     compute_hillshade,
     compute_local_relative_elevation,
     compute_slope_degrees,
+    generate_distance_to_river_cog,
     generate_terrain_derivatives_from_dem,
 )
 
@@ -95,3 +99,75 @@ def test_generate_terrain_rejects_geographic_crs(tmp_path: Path) -> None:
             hillshade_path=tmp_path / "h.tif",
             local_rel_elev_path=tmp_path / "r.tif",
         )
+
+
+def test_hillshade_illuminates_nw_facing_slope_brighter_than_se_facing() -> None:
+    # A NW-facing slope rises toward SE (increasing x and y); sun at azimuth 315 deg (NW)
+    # should illuminate the NW-facing ramp much brighter than a SE-facing ramp.
+    yy, xx = np.mgrid[0:15, 0:15].astype(np.float64)
+    nw_facing_dem = (xx + yy) * 15.0
+    se_facing_dem = -(xx + yy) * 15.0
+
+    hs_nw = compute_hillshade(nw_facing_dem, dx=30.0, dy=30.0, azimuth_deg=315.0, altitude_deg=45.0)
+    hs_se = compute_hillshade(se_facing_dem, dx=30.0, dy=30.0, azimuth_deg=315.0, altitude_deg=45.0)
+    assert int(hs_nw[7, 7]) > int(hs_se[7, 7]) + 100
+
+
+def test_exact_euclidean_distance_matches_bruteforce_anisotropic() -> None:
+    h, w = 24, 28
+    dx, dy = 30.0, 40.0
+    mask = np.zeros((h, w), dtype=np.bool_)
+    seeds = [(4, 5), (18, 22), (12, 3)]
+    for r, c in seeds:
+        mask[r, c] = True
+
+    valid = np.ones((h, w), dtype=np.bool_)
+    valid[0:2, 0:2] = False
+
+    got = compute_exact_euclidean_distance(mask, dx=dx, dy=dy, valid_mask=valid)
+
+    # Brute-force reference calculation for every pixel.
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    expected = np.full((h, w), np.inf, dtype=np.float64)
+    for r, c in seeds:
+        d = np.hypot((xx - c) * dx, (yy - r) * dy)
+        expected = np.minimum(expected, d)
+
+    assert np.all(np.isnan(got[0:2, 0:2]))
+    assert np.allclose(got[valid], expected[valid], atol=1e-3)
+
+
+def test_generate_distance_to_river_cog_from_vector(tmp_path: Path) -> None:
+    dem = np.full((64, 64), 15.0, dtype=np.float32)
+    dem[0:4, 0:4] = -9999.0
+    transform = from_origin(730000.0, 9340000.0, 30.0, 30.0)
+    dem_path = tmp_path / "dem.tif"
+    write_cog(
+        dem,
+        output_path=dem_path,
+        transform=transform,
+        crs=CRS.from_epsg(32748),
+        nodata=-9999.0,
+    )
+
+    # Vertical river line running down the center of the 64x64 grid (x = 730000 + 32*30 = 730960)
+    river_gdf = gpd.GeoDataFrame(
+        {"name": ["Kali Uji"]},
+        geometry=[LineString([(730960.0, 9340000.0), (730960.0, 9338080.0)])],
+        crs="EPSG:32748",
+    ).to_crs(epsg=4326)
+    rivers_path = tmp_path / "rivers.gpkg"
+    river_gdf.to_file(rivers_path, layer="rivers", driver="GPKG")
+
+    out_path = tmp_path / "dist_river.tif"
+    summary = generate_distance_to_river_cog(
+        dem_path,
+        rivers_path,
+        output_path=out_path,
+        rivers_layer="rivers",
+    )
+    assert summary.validation.is_valid is True
+    assert summary.validation.crs_epsg == 32748
+    assert summary.min_value == pytest.approx(0.0, abs=1e-3)
+    # 31 pixels from center to edge at 30 m/px ≈ 900–960 m
+    assert 850.0 <= summary.max_value <= 990.0

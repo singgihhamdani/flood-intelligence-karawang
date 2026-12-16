@@ -35,6 +35,7 @@ class FacilityOut(BaseModel):
     verification_status: str
     admin_area_id: UUID | None = None
     admin_area_name: str | None = None
+    in_admin_region: bool = False
     source_feature_id: str | None = None
 
 
@@ -177,6 +178,7 @@ def list_rivers(
 def list_facilities(
     facility_type: str | None = Query(default=None),
     admin_area_id: UUID | None = Query(default=None),
+    within_region: bool = Query(default=False),
     bbox: str | None = Query(default=None),
     format: Literal["json", "geojson"] = Query(default="json"),
     limit: int = Query(default=100, ge=1, le=500),
@@ -193,6 +195,8 @@ def list_facilities(
     if admin_area_id:
         filters.append("f.admin_area_id = :admin_area_id")
         params["admin_area_id"] = str(admin_area_id)
+    if within_region:
+        filters.append("f.admin_area_id IS NOT NULL")
     parsed_bbox = _parse_bbox(bbox)
     if parsed_bbox is not None:
         filters.append("ST_Intersects(f.geom, ST_MakeEnvelope(:x0, :y0, :x1, :y1, 4326))")
@@ -239,6 +243,7 @@ def list_facilities(
                         "verification_status": row["verification_status"],
                         "admin_area_id": row["admin_area_id"],
                         "admin_area_name": row["admin_area_name"],
+                        "in_admin_region": row["admin_area_id"] is not None,
                         "source_feature_id": row["source_feature_id"],
                         "data_origin": "reported",
                         "prototype_source": True,
@@ -281,6 +286,7 @@ def list_facilities(
                 verification_status=row["verification_status"],
                 admin_area_id=row["admin_area_id"],
                 admin_area_name=row["admin_area_name"],
+                in_admin_region=row["admin_area_id"] is not None,
                 source_feature_id=row["source_feature_id"],
             )
             for row in rows

@@ -1066,21 +1066,59 @@ def import_facilities(
         db.add_all(fac_rows)
         db.flush()
 
-        # Spatial join to current village boundaries (if PD-01 already imported).
+        # Deterministic LATERAL spatial join to current village boundaries (handles shared edges).
         db.execute(
             text(
                 """
                 UPDATE public.critical_facilities cf
-                SET admin_area_id = aa.id
-                FROM public.administrative_areas aa
-                WHERE cf.source_asset_id = :asset_id
-                  AND aa.region_id = :region_id
-                  AND aa.level = 'village'
-                  AND aa.is_current = true
-                  AND ST_Intersects(aa.geom, cf.geom)
+                SET admin_area_id = matched.area_id
+                FROM (
+                    SELECT
+                        f.id AS fac_id,
+                        v.id AS area_id
+                    FROM public.critical_facilities f
+                    JOIN LATERAL (
+                        SELECT aa.id
+                        FROM public.administrative_areas aa
+                        WHERE aa.region_id = :region_id
+                          AND aa.level = 'village'
+                          AND aa.is_current = true
+                          AND ST_Intersects(aa.geom, f.geom)
+                        ORDER BY ST_Covers(aa.geom, f.geom) DESC, aa.code ASC
+                        LIMIT 1
+                    ) v ON true
+                    WHERE f.source_asset_id = :asset_id
+                ) matched
+                WHERE cf.id = matched.fac_id
                 """
             ),
             {"asset_id": str(asset.id), "region_id": str(region.id)},
+        )
+
+        inside_count = int(
+            db.execute(
+                text(
+                    """
+                    SELECT COUNT(*)
+                    FROM public.critical_facilities
+                    WHERE source_asset_id = :asset_id AND admin_area_id IS NOT NULL
+                    """
+                ),
+                {"asset_id": str(asset.id)},
+            ).scalar_one()
+        )
+        outside_buffer_count = len(fac_rows) - inside_count
+        all_checks.append(
+            QualityCheckRecord(
+                check_type="attribute_consistency",
+                result="warning" if outside_buffer_count > 0 else "passed",
+                metric_value=float(inside_count),
+                threshold="Spatial join to village polygons (buffer features flagged separately)",
+                details={
+                    "inside_admin_count": inside_count,
+                    "outside_admin_buffer_count": outside_buffer_count,
+                },
+            )
         )
 
         quality_status = _record_checks(
@@ -1405,6 +1443,28 @@ def _register_n2_raster_layers(
                 "items": [
                     {"label": "Bayangan lereng", "color": "#475569", "swatch": "fill"},
                     {"label": "Permukaan terang", "color": "#E2E8F0", "swatch": "fill"},
+                ],
+            },
+        },
+        {
+            "filename": "dist_river_detection_30m_32748.tif",
+            "slug": "karawang-dist-river-30m",
+            "name": "Jarak ke Sungai & Saluran (Indikator E3)",
+            "rescale": "0,2000",
+            "colormap": "blues_r",
+            "opacity": 0.68,
+            "sort_order": 34,
+            "legend": {
+                "title": "Jarak ke Sungai",
+                "unit": "m",
+                "items": [
+                    {
+                        "label": "0–200 m (sangat dekat badan air)",
+                        "color": "#1E3A8A",
+                        "swatch": "fill",
+                    },
+                    {"label": "200–750 m (dekat)", "color": "#3B82F6", "swatch": "fill"},
+                    {"label": "> 750 m (relatif jauh)", "color": "#E2E8F0", "swatch": "fill"},
                 ],
             },
         },

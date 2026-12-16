@@ -1,0 +1,30 @@
+{
+  "code": "karawang",
+  "name": "Kabupaten Karawang",
+  "province": "Jawa Barat",
+  "metric_epsg": 32748,
+  "metric_crs_name": "WGS 84 / UTM zone 48S",
+  "timezone": "Asia/Jakarta",
+  "admin_hierarchy": ["regency", "district", "village"],
+  "default_view": {
+    "bbox": [107.08, -6.6, 107.65, -5.93],
+    "center": [107.365, -6.265],
+    "zoom": 10.2,
+    "is_approximate": true,
+    "note": "Bbox perkiraan sementara Kabupaten Karawang sebelum batas administrasi resmi/prototype diimpor di P2."
+  },
+  "hydro_view": {
+    "bbox": [106.95, -7.25, 107.95, -5.85],
+    "center": [107.45, -6.55],
+    "zoom": 8.6,
+    "is_approximate": true,
+    "note": "Bbox perkiraan cakupan hidrologis DAS Citarum dan DAS lokal sebelum batas HydroBASINS diimpor di P3."
+  },
+  "settings": {
+    "detection_buffer_km": 3.0,
+    "sentinel1_analysis_window_years": 3,
+    "sentinel1_baseline_reference_period": "2017-2023",
+    "hotspot_min_mapping_unit_m2": 5000,
+    "prototype_disclaimer": "Prototype — sebagian data bersumber publik non-resmi; bukan peringatan resmi."
+  }
+}

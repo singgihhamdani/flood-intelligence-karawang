@@ -1,0 +1,61 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+secrets/
+*.pem
+*.key
+*service-account*.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Next.js
+node_modules/
+apps/web/.next/
+apps/web/out/
+apps/web/coverage/
+*.tsbuildinfo
+.pnpm-store/
+
+# Data & GIS staging (ADR-034: large rasters stay outside Git / in Docker volume)
+data/inbox/*
+!data/inbox/.gitkeep
+data/raw/
+data/interim/
+data/processed/
+*.tif
+*.tiff
+*.gpkg
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+*.parquet
+*.geoparquet
+
+# Notebooks checkpoints
+.ipynb_checkpoints/
+
+# Logs & OS / IDE artifacts
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/

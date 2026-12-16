@@ -1,0 +1,143 @@
+# Flood Intelligence Platform — Docker Compose (Profil Prototype, ADR-034 & ADR-036)
+# Hanya 3 container (db, api, tiler); frontend Next.js dijalankan di host (Node 22).
+
+name: flood-intelligence
+
+services:
+  db:
+    image: mirror.gcr.io/postgis/postgis:17-3.5-alpine
+    restart: unless-stopped
+    mem_limit: 768m
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=50
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-fip}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_postgres_password}
+      FIP_MIGRATOR_PASSWORD: ${FIP_MIGRATOR_PASSWORD:-local_dev_migrator_password}
+      FIP_APP_PASSWORD: ${FIP_APP_PASSWORD:-local_dev_app_password}
+      FIP_TILER_PASSWORD: ${FIP_TILER_PASSWORD:-local_dev_tiler_password}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  api:
+    build:
+      context: ./services/api
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    mem_limit: 1024m
+    env_file:
+      - .env
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      DEFAULT_REGION_CODE: ${DEFAULT_REGION_CODE:-karawang}
+      ALLOW_DEMO_DATA: ${ALLOW_DEMO_DATA:-false}
+      DATABASE_URL: postgresql+psycopg://fip_app:${FIP_APP_PASSWORD:-local_dev_app_password}@db:5432/${POSTGRES_DB:-fip}
+      DATABASE_MIGRATOR_URL: postgresql+psycopg://fip_migrator:${FIP_MIGRATOR_PASSWORD:-local_dev_migrator_password}@db:5432/${POSTGRES_DB:-fip}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-filesystem}
+      STORAGE_LOCAL_ROOT: /data/storage
+      REGION_CONFIG_DIR: /config/regions
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    volumes:
+      - ./services/api:/app
+      - ./config:/config:ro
+      - storage_data:/data/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    command:
+      [
+        "uvicorn",
+        "app.main:create_app",
+        "--factory",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--reload",
+      ]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3).read()",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  tiler:
+    build:
+      context: ./services/tiler
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    mem_limit: 768m
+    env_file:
+      - .env
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      TILER_DATABASE_URL: postgresql+psycopg://fip_tiler:${FIP_TILER_PASSWORD:-local_dev_tiler_password}@db:5432/${POSTGRES_DB:-fip}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-filesystem}
+      STORAGE_LOCAL_ROOT: /data/storage
+    ports:
+      - "127.0.0.1:${TILER_PORT:-8081}:8081"
+    volumes:
+      - ./services/tiler:/app
+      - storage_data:/data/storage:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    command:
+      [
+        "uvicorn",
+        "tiler.main:create_app",
+        "--factory",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8081",
+        "--reload",
+      ]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=3).read()",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  pgdata:
+  storage_data:

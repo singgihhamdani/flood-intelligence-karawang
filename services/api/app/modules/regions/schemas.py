@@ -23,4 +23,5 @@ class RegionCurrentOut(BaseModel):
     hydro_view: RegionViewConfig
     prototype_mode: bool
     prototype_disclaimer: str
+    terrain_tile_url: str | None = None
     settings: dict[str, Any]

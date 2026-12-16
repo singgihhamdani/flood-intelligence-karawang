@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 from uuid import UUID
 
 import geopandas as gpd
@@ -1281,6 +1282,61 @@ def _infer_external_dataset_meta(verified: VerifiedManifest) -> dict[str, Any]:
             "citation": citation,
             "units": "mm/day",
         }
+    if "s1-inundation-archive" in slug:
+        return {
+            "name": "Arsip Deteksi Anomali Genangan Sentinel-1 & Konteks Lahan (3 Tahun)",
+            "description": (
+                "Kumpulan COG 20 m EPSG:32748: konteks lahan (permukiman/sawah/tambak), masker "
+                "eksklusi air permanen & lereng curam, jumlah observasi/deteksi Sentinel-1, serta "
+                "rasio frekuensi pengamatan deskriptif (bukan probabilitas banjir)."
+            ),
+            "provider": "ESA Copernicus Sentinel-1 GRD, ESA WorldCover v200 & JRC GSW (via GEE)",
+            "source_reference": source_ref,
+            "data_type": "raster",
+            "layer_group": "flood_events_detection",
+            "analysis_type": "inundation_frequency",
+            "resolution_note": "Grid ekspor 20 m (EPSG:32748); v0-prototype (unvalidated)",
+            "temporal_resolution": "3-year archive (baseline 2017–2023)",
+            "license": license_text,
+            "citation": citation,
+            "units": "ratio / count",
+        }
+    if "inundation-hotspot" in slug:
+        return {
+            "name": "Kandidat Poligon Titik Rawan Genangan Karawang (N5)",
+            "description": (
+                "Poligon kandidat titik rawan genangan berbasis arsip anomali Sentinel-1 "
+                "(MMU >= 5.000 m²) dilengkapi fraksi konteks lahan dan indikator fisik E3."
+            ),
+            "provider": "Olahan Sentinel-1 + WorldCover + MERIT Hydro + GLO-30 (v0-prototype)",
+            "source_reference": source_ref,
+            "data_type": "vector",
+            "layer_group": "inundation_hotspots",
+            "analysis_type": "inundation_hotspots",
+            "resolution_note": "Vektor poligon MMU 5.000 m² dari grid 20 m (unvalidated)",
+            "temporal_resolution": "3-year archive",
+            "license": license_text,
+            "citation": citation,
+            "units": "m² / ratio",
+        }
+    if "exposure-inputs" in slug:
+        return {
+            "name": "Input Paparan Non-Resmi: Google Open Buildings v3 & WorldPop 100 m",
+            "description": (
+                "Jejak bangunan Google Open Buildings v3 di sekitar kandidat hotspot (+ buffer "
+                "200 m) dan grid estimasi penduduk WorldPop 100 m (perkiraan publik non-resmi)."
+            ),
+            "provider": "Google Research Open Buildings v3 & WorldPop (via GEE)",
+            "source_reference": source_ref,
+            "data_type": "vector",
+            "layer_group": "buildings_population",
+            "analysis_type": "exposure",
+            "resolution_note": "Bangunan ~0,5 m (confidence >= 0,65); WorldPop 100 m EPSG:32748",
+            "temporal_resolution": "static",
+            "license": license_text,
+            "citation": citation,
+            "units": "buildings / persons",
+        }
     return {
         "name": f"AOI Analisis Kabupaten Karawang ({verified.dataset_id})",
         "description": "Poligon AOI administratif dan wilayah deteksi buffer 3 km (EPSG:32748).",
@@ -1506,6 +1562,142 @@ def _register_n2_raster_layers(
     return updated
 
 
+def _register_n4_and_n6_raster_layers(
+    db: Session,
+    *,
+    dataset: Dataset,
+    asset_by_filename: dict[str, DataAsset],
+    actor_user_id: UUID | None,
+) -> list[str]:
+    """Register live TiTiler COG layers for N4 (land context, S1 frequency) and N6 (WorldPop)."""
+    updated: list[str] = []
+
+    lc_asset = asset_by_filename.get("land_context_20m_32748.tif")
+    if lc_asset is not None:
+        discrete_cmap = (
+            '{"1":[220,38,38,215],"2":[101,163,13,180],"3":[2,132,199,205],"4":[148,163,184,85]}'
+        )
+        tile_url = (
+            f"/tiles/assets/{lc_asset.id}/tiles/WebMercatorQuad/{{z}}/{{x}}/{{y}}.png"
+            f"?colormap={quote(discrete_cmap, safe='')}"
+        )
+        layer = _upsert_map_layer(
+            db,
+            slug="karawang-landcover-water-mask",
+            name="Tutupan Lahan (Sawah/Permukiman) & Masker Air/Tambak",
+            group_code="satellite_imagery",
+            dataset=dataset,
+            current_asset_id=lc_asset.id,
+            layer_type="raster_tiles",
+            source_config={
+                "asset_id": str(lc_asset.id),
+                "tile_url_template": tile_url,
+                "tile_size": 256,
+            },
+            style={"colormap": discrete_cmap},
+            legend={
+                "title": "Konteks Lahan & Masker (N4)",
+                "items": [
+                    {"label": "Permukiman / terbangun", "color": "#DC2626", "swatch": "fill"},
+                    {
+                        "label": "Sawah / pertanian (flag irigasi musiman)",
+                        "color": "#65A30D",
+                        "swatch": "fill",
+                    },
+                    {
+                        "label": "Air permanen / tambak (dikecualikan)",
+                        "color": "#0284C7",
+                        "swatch": "fill",
+                    },
+                    {"label": "Tutupan lahan lain", "color": "#94A3B8", "swatch": "fill"},
+                ],
+            },
+            default_visible=False,
+            default_opacity=0.65,
+            sort_order=50,
+            actor_user_id=actor_user_id,
+        )
+        updated.append(layer.slug)
+
+    freq_asset = asset_by_filename.get("s1_freq_ratio_20m_32748.tif")
+    if freq_asset is not None:
+        tile_url = (
+            f"/tiles/assets/{freq_asset.id}/tiles/WebMercatorQuad/{{z}}/{{x}}/{{y}}.png"
+            "?rescale=0.02,0.5&colormap_name=ylorrd"
+        )
+        layer = _upsert_map_layer(
+            db,
+            slug="karawang-s1-inundation-frequency",
+            name="Frekuensi Anomali Genangan Sentinel-1 (Deskriptif, 3 Tahun)",
+            group_code="flood_events_detection",
+            dataset=dataset,
+            current_asset_id=freq_asset.id,
+            layer_type="raster_tiles",
+            source_config={
+                "asset_id": str(freq_asset.id),
+                "tile_url_template": tile_url,
+                "tile_size": 256,
+            },
+            style={"rescale": "0.02,0.5", "colormap_name": "ylorrd"},
+            legend={
+                "title": "Frekuensi Deteksi S1 (Bukan Probabilitas)",
+                "unit": "rasio",
+                "items": [
+                    {
+                        "label": "0,02–0,10 (jarang terdeteksi)",
+                        "color": "#FEF08A",
+                        "swatch": "fill",
+                    },
+                    {"label": "0,10–0,25 (berulang)", "color": "#FB923C", "swatch": "fill"},
+                    {"label": "> 0,25 (sering terdeteksi)", "color": "#DC2626", "swatch": "fill"},
+                ],
+            },
+            default_visible=False,
+            default_opacity=0.72,
+            sort_order=61,
+            actor_user_id=actor_user_id,
+        )
+        updated.append(layer.slug)
+
+    wp_asset = asset_by_filename.get("worldpop_karawang_100m_32748.tif")
+    if wp_asset is not None:
+        tile_url = (
+            f"/tiles/assets/{wp_asset.id}/tiles/WebMercatorQuad/{{z}}/{{x}}/{{y}}.png"
+            "?rescale=0,80&colormap_name=magma_r"
+        )
+        layer = _upsert_map_layer(
+            db,
+            slug="karawang-worldpop-100m",
+            name="Estimasi Kepadatan Penduduk WorldPop 100 m (Non-resmi)",
+            group_code="buildings_population",
+            dataset=dataset,
+            current_asset_id=wp_asset.id,
+            layer_type="raster_tiles",
+            source_config={
+                "asset_id": str(wp_asset.id),
+                "tile_url_template": tile_url,
+                "tile_size": 256,
+            },
+            style={"rescale": "0,80", "colormap_name": "magma_r"},
+            legend={
+                "title": "Estimasi Penduduk (Non-resmi)",
+                "unit": "jiwa/ha",
+                "items": [
+                    {"label": "0–10 jiwa/ha (jarang)", "color": "#FDE68A", "swatch": "fill"},
+                    {"label": "10–40 jiwa/ha (sedang)", "color": "#EA580C", "swatch": "fill"},
+                    {"label": "> 40 jiwa/ha (padat)", "color": "#4C1D95", "swatch": "fill"},
+                ],
+            },
+            default_visible=False,
+            default_opacity=0.65,
+            sort_order=82,
+            actor_user_id=actor_user_id,
+        )
+        updated.append(layer.slug)
+
+    return updated
+
+
 def import_external_manifest(
     db: Session,
     storage: StorageBackend,
@@ -1515,7 +1707,7 @@ def import_external_manifest(
     requested_by: UUID | None = None,
     force: bool = False,
 ) -> ImportSummary:
-    """Import Colab/GEE external manifest (N0 AOI, N1 HydroBASINS, N2 COGs, N3 CHIRPS CSV)."""
+    """Import Colab/GEE external manifest (N0 AOI, N1 Hydro, N2 DEM/HAND, N3 CHIRPS, N4-N6)."""
     region_hint = _KARAWANG_FALLBACK_BBOX
     verified = verify_import_manifest(
         manifest_path,
@@ -1772,10 +1964,18 @@ def import_external_manifest(
             layers_updated.append(hydro_layer.slug)
             db.execute(text("ANALYZE public.hydrological_units"))
 
-        # Hook N2: register live TiTiler COG layers (DEM, HAND, Slope, Hillshade).
+        # Hook N2 / N4 / N6: register live TiTiler COG layers when matching rasters are present.
         if any(a.asset_type == "cog" for a in verified.artifacts):
             layers_updated.extend(
                 _register_n2_raster_layers(
+                    db,
+                    dataset=dataset,
+                    asset_by_filename=asset_by_filename,
+                    actor_user_id=requested_by,
+                )
+            )
+            layers_updated.extend(
+                _register_n4_and_n6_raster_layers(
                     db,
                     dataset=dataset,
                     asset_by_filename=asset_by_filename,

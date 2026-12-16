@@ -38,6 +38,7 @@ def get_current_region(
     timezone = fallback.timezone
     admin_hierarchy = fallback.admin_hierarchy
     region_settings = dict(fallback.settings)
+    terrain_tile_url: str | None = None
 
     if isinstance(request.app.state.db_engine, Engine):
         try:
@@ -114,6 +115,21 @@ def get_current_region(
                         is_approximate=bool(db_settings.get("hydro_view_is_approximate", True)),
                         note=str(db_settings.get("hydro_view_note", fallback.hydro_view.note)),
                     )
+
+            dem_asset_id = db.execute(
+                text(
+                    """
+                    SELECT current_asset_id
+                    FROM public.map_layers
+                    WHERE slug = 'karawang-dem-glo30'
+                      AND status IN ('available', 'stale')
+                      AND current_asset_id IS NOT NULL
+                    LIMIT 1
+                    """
+                )
+            ).scalar_one_or_none()
+            if dem_asset_id is not None:
+                terrain_tile_url = f"/tiles/assets/{dem_asset_id}/terrain/{{z}}/{{x}}/{{y}}.png"
         except SQLAlchemyError:
             db.rollback()
 
@@ -136,6 +152,7 @@ def get_current_region(
             hydro_view=hydro_view,
             prototype_mode=settings.app_env != "production",
             prototype_disclaimer=disclaimer,
+            terrain_tile_url=terrain_tile_url,
             settings=region_settings,
         )
     )

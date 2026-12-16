@@ -30,6 +30,7 @@ interface MapCanvasProps {
 const APPROX_BBOX_SOURCE_ID = "fip-approx-region-bbox";
 const APPROX_BBOX_FILL_ID = "fip-approx-region-bbox-fill";
 const APPROX_BBOX_LINE_ID = "fip-approx-region-bbox-line";
+const TERRAIN_DEM_SOURCE_ID = "fip-terrain-dem";
 
 function bboxToPolygonFeature(
   bbox: [number, number, number, number],
@@ -155,6 +156,8 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
   const basemapId = useMapStore((s) => s.basemapId);
   const visibleLayers = useMapStore((s) => s.visibleLayers);
   const layerOpacities = useMapStore((s) => s.layerOpacities);
+  const is3dMode = useMapStore((s) => s.is3dMode);
+  const terrainExaggeration = useMapStore((s) => s.terrainExaggeration);
   const viewCommand = useMapStore((s) => s.viewCommand);
   const setInspectedFeature = useMapStore((s) => s.setInspectedFeature);
 
@@ -316,6 +319,38 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     }
     syncApproxBoundaryOverlay(map, region);
   }, [region, styleRevision]);
+
+  // Synchronize MapLibre 3D Terrain-RGB (Terrarium) from TiTiler DEM COG (ADR-030)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReadyRef.current) {
+      return;
+    }
+
+    const terrainTemplate = region?.terrain_tile_url ?? null;
+    if (!is3dMode || !terrainTemplate) {
+      map.setTerrain(null);
+      return;
+    }
+
+    if (!map.getSource(TERRAIN_DEM_SOURCE_ID)) {
+      const absoluteUrl =
+        typeof window !== "undefined" && terrainTemplate.startsWith("/")
+          ? `${window.location.origin}${terrainTemplate}`
+          : terrainTemplate;
+      map.addSource(TERRAIN_DEM_SOURCE_ID, {
+        type: "raster-dem",
+        tiles: [absoluteUrl],
+        tileSize: 256,
+        encoding: "terrarium",
+        maxzoom: 14,
+      });
+    }
+    map.setTerrain({
+      source: TERRAIN_DEM_SOURCE_ID,
+      exaggeration: terrainExaggeration,
+    });
+  }, [is3dMode, terrainExaggeration, region?.terrain_tile_url, styleRevision]);
 
   // Switch basemap style cleanly when user changes basemapId
   const initialBasemapRef = useRef(basemapId);

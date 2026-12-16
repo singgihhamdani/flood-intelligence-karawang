@@ -6,7 +6,7 @@ Notebook di direktori ini menjalankan pemrosesan arsip berat di server **Google 
 
 ---
 
-## Daftar Notebook Tahap Awal (N0–N3)
+## Daftar Lengkap Notebook Prototype (N0–N7)
 
 | ID | Notebook | Input | Keluaran (di Google Drive) | Data Prototype |
 |---|---|---|---|---|
@@ -14,8 +14,10 @@ Notebook di direktori ini menjalankan pemrosesan arsip berat di server **Google 
 | **N1** | `01_hydrological_units.ipynb` | Output N0 + HydroBASINS (`WWF/HydroSHEDS/v1/Basins/hybas_8`) | `MyDrive/fip_n1_hydro_units/` (`hydrological_units.geojson`, `karawang_hydro_aoi.geojson`, `manifest.json`) | **PD-02** |
 | **N2** | `02_dem_terrain.ipynb` | Output N0 & N1 + `COPERNICUS/DEM/GLO30` + `MERIT/Hydro/v1_0_1` | `MyDrive/fip_n2_dem_terrain/` (COG `EPSG:32748`: DEM, slope, hillshade, elevasi relatif lokal, HAND + `manifest.json`) | **PD-03, PD-04** |
 | **N3** | `03_rainfall_chirps.ipynb` | Output N1 + PD-01 (`karawang_districts.geojson`) + CHIRPS V3/V2 | `MyDrive/fip_n3_rainfall_chirps/` (CSV harian per sub-DAS & per kecamatan + `manifest.json`) | **PD-05** |
-
-Notebook lanjutan (**N4–N7**: arsip Sentinel-1, poligon kandidat titik rawan, Google Open Buildings + WorldPop, QA Leafmap) akan ditambahkan di tahap P3 berikutnya.
+| **N4** | `04_s1_archive.ipynb` | Output N0 + `COPERNICUS/S1_GRD` + `ESA/WorldCover/v200` + `JRC/GSW1_4/GlobalSurfaceWater` + `GLO-30` | `MyDrive/fip_n4_s1_archive/` (7 COG `EPSG:32748` 20 m: `land_context`, `water_exclude_mask`, `s1_obs_count`, `s1_detect_count`, `s1_freq_ratio`, `s1_first_detected`, `s1_last_detected` + `manifest.json`) | **PD-06, PD-07** |
+| **N5** | `05_hotspot_polygons.ipynb` | Output N0 + parameter N4 (otomatis dari `manifest.json` N4) + S1 + HAND/DEM/Slope | `MyDrive/fip_n5_hotspots/` (`inundation_hotspot_candidates.geojson`, `manifest.json`) | **PD-08** |
+| **N6** | `06_exposure_inputs.ipynb` | Output N0 + Output N5 (buffer 200 m) + `Google Open Buildings v3` + `WorldPop 100 m` | `MyDrive/fip_n6_exposure_inputs/` (`karawang_open_buildings_hotspots.geojson`, `worldpop_karawang_100m_32748.tif`, `manifest.json`) | **PD-11, PD-12** |
+| **N7** | `07_qc_leafmap.ipynb` | Output N0, N4, N5, N6 di Google Drive | Visual QA interaktif (Leafmap/OpenStreetMap), ringkasan statistik, & checklist pra-impor (tanpa ekspor baru) | **QA Visual** |
 
 ---
 
@@ -23,58 +25,66 @@ Notebook lanjutan (**N4–N7**: arsip Sentinel-1, poligon kandidat titik rawan, 
 
 Karena repositori memakai **Git lokal tanpa remote** (ADR-035), gunakan paket kecil `fip_colab_bundle.zip` agar Colab dapat mengimpor modul Python bersama `app.geoprocessing.gee` tanpa duplikasi kode:
 
-### 1. Buat bundle Colab di laptop (sekali, atau saat modul `gee` diperbarui)
+### 1. Perbarui bundle Colab di laptop (wajib setiap kali modul `app/geoprocessing/gee` berubah)
 
 ```powershell
 .\scripts\pack_colab_bundle.ps1
 ```
 
-Perintah ini menghasilkan `data/inbox/fip_colab_bundle.zip` (±1–3 MB) yang berisi modul `app/geoprocessing/gee`, `config/regions/karawang.json`, dan batas PD-01 Karawang.
+Perintah ini menghasilkan `data/inbox/fip_colab_bundle.zip` (format path POSIX `/` aman untuk Linux/Colab) berisi modul `app/geoprocessing/gee` (termasuk `sentinel1.py` dan `exposure.py`), `config/regions/karawang.json`, dan batas PD-01 Karawang.
 
 ### 2. Unggah ke Google Drive
 
-Buat struktur folder berikut di Google Drive Anda:
+Pastikan struktur folder berikut tersedia di Google Drive Anda (timpa `fip_colab_bundle.zip` dengan versi terbaru):
 
 ```text
 MyDrive/
 ├── flood-intelligence/
 │   ├── code/
-│   │   └── fip_colab_bundle.zip    <-- unggah ke sini
+│   │   └── fip_colab_bundle.zip          <-- unggah/timpa versi terbaru
 │   └── notebooks/
-│       ├── 00_setup_and_aoi.ipynb  <-- unggah 4 notebook ini
+│       ├── 00_setup_and_aoi.ipynb
 │       ├── 01_hydrological_units.ipynb
 │       ├── 02_dem_terrain.ipynb
-│       └── 03_rainfall_chirps.ipynb
-├── fip_n0_aoi/                     <-- otomatis dibuat saat N0 dijalankan
-├── fip_n1_hydro_units/             <-- otomatis dibuat saat N1 dijalankan
-├── fip_n2_dem_terrain/             <-- otomatis dibuat saat N2 dijalankan (syarat GEE Export: folder top-level)
-└── fip_n3_rainfall_chirps/         <-- otomatis dibuat saat N3 dijalankan
+│       ├── 03_rainfall_chirps.ipynb
+│       ├── 04_s1_archive.ipynb           <-- baru di P3
+│       ├── 05_hotspot_polygons.ipynb     <-- baru di P3
+│       ├── 06_exposure_inputs.ipynb      <-- baru di P3
+│       └── 07_qc_leafmap.ipynb           <-- baru di P3
+├── fip_n0_aoi/                           <-- keluaran N0
+├── fip_n1_hydro_units/                   <-- keluaran N1
+├── fip_n2_dem_terrain/                   <-- keluaran N2
+├── fip_n3_rainfall_chirps/               <-- keluaran N3
+├── fip_n4_s1_archive/                    <-- otomatis dibuat N4
+├── fip_n5_hotspots/                      <-- otomatis dibuat N5
+└── fip_n6_exposure_inputs/               <-- otomatis dibuat N6
 ```
 
-### 3. Jalankan berurutan di Google Colab
+### 3. Urutan Eksekusi N4 → N5 → N6 → N7 di Google Colab
 
-1. Buka `00_setup_and_aoi.ipynb` dari Google Drive dengan **Google Colaboratory**.
-2. Pada **sel Parameter** (sel kode pertama), isi `GEE_PROJECT = "<project-id-cloud-gee-anda>"` dan `EXECUTED_BY = "<nama-anda>"`.
-3. Jalankan seluruh sel (`Runtime -> Run all`). Saat diminta, izinkan akses Google Drive dan selesaikan autentikasi GEE (`ee.Authenticate()`).
-4. Ulangi berurutan untuk **N1** → **N2** → **N3**.
-5. Pantau status task ekspor di tab **Tasks** pada [Google Earth Engine Code Editor](https://code.earthengine.google.com/) (atau sel monitor status di bagian akhir tiap notebook) hingga seluruhnya `COMPLETED`.
+1. **N4 (`04_s1_archive.ipynb`)**: isi `GEE_PROJECT` & `EXECUTED_BY` pada sel Parameter, lalu `Runtime -> Run all`. Tunggu 7 task ekspor COG di GEE selesai (`COMPLETED`).
+2. **N5 (`05_hotspot_polygons.ipynb`)**: isi `GEE_PROJECT` & `EXECUTED_BY`, lalu `Runtime -> Run all`. Notebook otomatis membaca parameter dari `fip_n4_s1_archive/manifest.json`. Tunggu task `fip_n5_inundation_hotspot_candidates` berstatus `COMPLETED` sehingga `inundation_hotspot_candidates.geojson` muncul di `MyDrive/fip_n5_hotspots/`.
+3. **N6 (`06_exposure_inputs.ipynb`)**: jalankan **setelah N5 selesai** (karena Open Buildings v3 dibatasi pada poligon hotspot N5 + buffer 200 m). Tunggu 2 task ekspor (`karawang_open_buildings_hotspots` dan `worldpop_karawang_100m_32748`) berstatus `COMPLETED`.
+4. **N7 (`07_qc_leafmap.ipynb`)**: jalankan untuk inspeksi visual poligon hotspot vs permukiman/sawah/tambak dan cek kewajaran bangunan & populasi sebelum unduh ke laptop.
 
-### 4. Unduh hasil ke `data/inbox/` dan finalisasi checksum
+### 4. Unduh hasil ke `data/inbox/`, finalisasi checksum, dan impor via CLI
 
-Setelah task ekspor selesai di Drive, unduh folder berikut dari root `MyDrive/` ke `data/inbox/` di laptop:
+Setelah seluruh task selesai dan lolos QA N7, unduh folder hasil dari `MyDrive/` ke `data/inbox/`:
 
-- `MyDrive/fip_n0_aoi/` → `data/inbox/n0_aoi/`
-- `MyDrive/fip_n1_hydro_units/` → `data/inbox/n1_hydro_units/`
-- `MyDrive/fip_n2_dem_terrain/` → `data/inbox/n2_dem_terrain/`
-- `MyDrive/fip_n3_rainfall_chirps/` → `data/inbox/n3_rainfall_chirps/`
+- `MyDrive/fip_n4_s1_archive/` → `data/inbox/fip_n4_s1_archive/`
+- `MyDrive/fip_n5_hotspots/` → `data/inbox/fip_n5_hotspots/`
+- `MyDrive/fip_n6_exposure_inputs/` → `data/inbox/fip_n6_exposure_inputs/`
 
-Lalu jalankan finalisasi checksum SHA-256 pada folder hasil ekspor GEE asinkron (`N2` & `N3`; `N0` & `N1` sudah memiliki checksum langsung dari Colab):
+Finalisasi checksum SHA-256 pada `manifest.json`:
 
 ```powershell
-uv run --project services/api python scripts/data/finalize_manifest.py data/inbox/n0_aoi --check-only
-uv run --project services/api python scripts/data/finalize_manifest.py data/inbox/n1_hydro_units --check-only
-uv run --project services/api python scripts/data/finalize_manifest.py data/inbox/n2_dem_terrain
-uv run --project services/api python scripts/data/finalize_manifest.py data/inbox/n3_rainfall_chirps
+uv run --project services/api python scripts/data/finalize_manifest.py data/inbox/fip_n4_s1_archive
+uv run --project services/api python scripts/data/finalize_manifest.py data/inbox/fip_n5_hotspots
+uv run --project services/api python scripts/data/finalize_manifest.py data/inbox/fip_n6_exposure_inputs
 ```
 
-Folder-folder tersebut siap diimpor ke PostGIS dan volume storage platform begitu CLI `external_import` (P2) selesai.
+Lalu impor arsip raster N4 langsung ke katalog & TiTiler (N5 & N6 diimpor penuh pada Tahap P4):
+
+```powershell
+docker compose exec api uv run python -m app.cli import-external /data/inbox/fip_n4_s1_archive
+```

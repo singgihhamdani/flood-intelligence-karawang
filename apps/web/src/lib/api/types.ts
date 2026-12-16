@@ -145,6 +145,7 @@ export interface RegionCurrent {
   hydro_view: RegionViewConfig;
   prototype_mode: boolean;
   prototype_disclaimer: string;
+  terrain_tile_url?: string | null;
   settings: Record<string, unknown>;
 }
 

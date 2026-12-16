@@ -171,10 +171,14 @@ export function MapToolbar({ region }: MapToolbarProps) {
             </span>
             <span
               className="hidden items-center gap-1 text-[10px] text-muted-foreground xl:inline-flex"
-              title="Terrain DEM 3D dari COG GLO-30 melalui TiTiler terrain-RGB akan aktif pada tahap P2–P3."
+              title={
+                region?.terrain_tile_url
+                  ? "Terrain 3D aktif menggunakan DEM Copernicus GLO-30 (30 m) melalui TiTiler Terrarium."
+                  : "Terrain DEM 3D membutuhkan impor COG GLO-30 (N2)."
+              }
             >
               <Info className="h-3 w-3" aria-hidden="true" />
-              Terrain di P3
+              {region?.terrain_tile_url ? "Terrain GLO-30" : "Terrain belum ada"}
             </span>
           </div>
         )}

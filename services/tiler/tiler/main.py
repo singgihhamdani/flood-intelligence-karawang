@@ -15,14 +15,15 @@ from typing import Literal
 from uuid import UUID
 
 import structlog
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy.engine import Engine
 from titiler.core.errors import DEFAULT_STATUS_CODES, add_exception_handlers
 from titiler.core.factory import TilerFactory
 
 from tiler.config import TilerSettings, get_tiler_settings
 from tiler.resolver import AssetAllowlistResolver, AssetNotAllowedError, create_tiler_engine
+from tiler.terrain import render_terrarium_tile_png
 
 
 def _configure_logging(
@@ -136,6 +137,31 @@ def create_app(
         prefix="/tiles/assets/{asset_id}",
         tags=["raster-tiles"],
     )
+
+    @app.get(
+        "/tiles/assets/{asset_id}/terrain/{z}/{x}/{y}.png",
+        tags=["terrain-tiles"],
+        response_class=Response,
+    )
+    def terrain_rgb_tile(
+        z: int,
+        x: int,
+        y: int,
+        cog_path: str = Depends(_resolve_allowed_asset),
+    ) -> Response:
+        """Serve allowlisted DEM COG tiles encoded as MapLibre Terrarium Terrain-RGB PNG."""
+        if z < 0 or z > 18:
+            raise HTTPException(status_code=400, detail="Zoom level z must be between 0 and 18.")
+        max_coord = (1 << z) - 1
+        if x < 0 or x > max_coord or y < 0 or y > max_coord:
+            raise HTTPException(status_code=400, detail="Tile coordinates (x, y) out of range.")
+
+        png_bytes = render_terrarium_tile_png(cog_path, z=z, x=x, y=y, tilesize=256)
+        return Response(
+            content=png_bytes,
+            media_type="image/png",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, object]:

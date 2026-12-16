@@ -122,3 +122,27 @@ def test_resolver_blocks_ssrf_and_path_traversal(tmp_path: Path) -> None:
         resolver.resolve_safe_local_uri("file:///../../etc/passwd")
     with pytest.raises(AssetNotAllowedError, match="missing"):
         resolver.resolve_safe_local_uri("file:///local/missing.tif")
+
+
+def test_resolver_caches_allowed_asset_lookups_within_ttl(tmp_path: Path) -> None:
+    cog_file = tmp_path / "local" / "dem.tif"
+    cog_file.parent.mkdir(parents=True, exist_ok=True)
+    cog_file.write_bytes(b"fake-cog")
+
+    mock_conn = MagicMock()
+    mock_conn.execute.return_value.scalar_one_or_none.return_value = "file:///local/dem.tif"
+    mock_engine = MagicMock()
+    mock_engine.connect.return_value.__enter__.return_value = mock_conn
+
+    resolver = AssetAllowlistResolver(
+        engine=mock_engine,
+        storage_root=tmp_path,
+        cache_ttl_seconds=30.0,
+    )
+    asset_id = uuid4()
+    first = resolver.resolve_asset_path(asset_id)
+    second = resolver.resolve_asset_path(asset_id)
+    third = resolver.resolve_asset_path(asset_id)
+
+    assert first == second == third == str(cog_file.resolve())
+    assert mock_engine.connect.call_count == 1

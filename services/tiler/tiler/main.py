@@ -17,11 +17,13 @@ from uuid import UUID
 import structlog
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
+from rio_tiler.errors import TileOutsideBounds
 from sqlalchemy.engine import Engine
 from titiler.core.errors import DEFAULT_STATUS_CODES, add_exception_handlers
 from titiler.core.factory import TilerFactory
 
 from tiler.config import TilerSettings, get_tiler_settings
+from tiler.reader import FiniteMaskReader
 from tiler.resolver import AssetAllowlistResolver, AssetNotAllowedError, create_tiler_engine
 from tiler.terrain import render_terrarium_tile_png
 
@@ -125,7 +127,13 @@ def create_app(
 
     add_exception_handlers(app, DEFAULT_STATUS_CODES)
 
+    @app.exception_handler(TileOutsideBounds)
+    async def _handle_tile_outside_bounds(_request: Request, _exc: TileOutsideBounds) -> Response:
+        # MapLibre treats HTTP 204 as a normal empty tile without logging 404 console errors.
+        return Response(status_code=204, headers={"Cache-Control": "public, max-age=86400"})
+
     cog_factory = TilerFactory(
+        reader=FiniteMaskReader,
         router_prefix="/tiles/assets/{asset_id}",
         path_dependency=_resolve_allowed_asset,
         add_preview=False,

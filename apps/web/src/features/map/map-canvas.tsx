@@ -343,7 +343,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
         tiles: [absoluteUrl],
         tileSize: 256,
         encoding: "terrarium",
-        maxzoom: 14,
+        maxzoom: 13,
       });
     }
     map.setTerrain({
@@ -437,11 +437,14 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
           typeof window !== "undefined" && tileTemplate.startsWith("/")
             ? `${window.location.origin}${tileTemplate}`
             : tileTemplate;
+        const rasterBounds = region?.hydro_view.bbox ?? region?.default_view.bbox;
         map.addSource(sourceId, {
           type: "raster",
           tiles: [absoluteUrl],
           tileSize:
             typeof layer.source_config.tile_size === "number" ? layer.source_config.tile_size : 256,
+          maxzoom: 14,
+          ...(rasterBounds ? { bounds: rasterBounds } : {}),
         });
       }
 
@@ -674,7 +677,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     return () => {
       cancelled = true;
     };
-  }, [layers, visibleLayers, layerOpacities, styleRevision]);
+  }, [layers, visibleLayers, layerOpacities, styleRevision, region]);
 
   if (webglError) {
     return (

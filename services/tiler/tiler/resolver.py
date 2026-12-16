@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from threading import Lock
+from time import monotonic
 from uuid import UUID
 
 from sqlalchemy import create_engine, text
@@ -32,9 +34,18 @@ class AssetNotAllowedError(Exception):
 class AssetAllowlistResolver:
     """Resolve allowlisted COG assets using the read-only `fip_tiler` DB role."""
 
-    def __init__(self, engine: Engine, storage_root: Path) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        storage_root: Path,
+        *,
+        cache_ttl_seconds: float = 30.0,
+    ) -> None:
         self._engine = engine
         self._storage_root = storage_root.resolve()
+        self._cache_ttl_seconds = max(0.0, cache_ttl_seconds)
+        self._cache: dict[UUID, tuple[str, float]] = {}
+        self._cache_lock = Lock()
 
     @property
     def storage_root(self) -> Path:
@@ -77,7 +88,19 @@ class AssetAllowlistResolver:
         return resolved
 
     def resolve_asset_path(self, asset_id: UUID) -> str:
-        """Resolve an allowlisted `data_assets.id` to a verified local COG path."""
+        """Resolve an allowlisted `data_assets.id` to a verified local COG path.
+
+        Valid resolutions are cached briefly in memory (default 30 s) so 3D + raster tile
+        bursts (40-80 parallel requests) do not saturate the read-only DB pool. Unregistered
+        or unavailable asset IDs are never cached.
+        """
+        now = monotonic()
+        if self._cache_ttl_seconds > 0:
+            with self._cache_lock:
+                cached = self._cache.get(asset_id)
+                if cached is not None and cached[1] > now:
+                    return cached[0]
+
         query = text(
             """
             SELECT storage_uri
@@ -103,16 +126,20 @@ class AssetAllowlistResolver:
         if not storage_uri:
             raise AssetNotAllowedError(f"Asset {asset_id} is not registered or not available.")
 
-        safe_path = self.resolve_safe_local_uri(str(storage_uri))
-        return str(safe_path)
+        safe_path = str(self.resolve_safe_local_uri(str(storage_uri)))
+        if self._cache_ttl_seconds > 0:
+            with self._cache_lock:
+                self._cache[asset_id] = (safe_path, now + self._cache_ttl_seconds)
+        return safe_path
 
 
 def create_tiler_engine(database_url: str) -> Engine:
-    """Create a small read-only SQLAlchemy pool for the tiler service."""
+    """Create a read-only SQLAlchemy pool sized for burst tile workloads."""
     return create_engine(
         database_url,
         pool_pre_ping=True,
-        pool_size=3,
-        max_overflow=2,
+        pool_size=6,
+        max_overflow=10,
+        pool_timeout=15,
         future=True,
     )

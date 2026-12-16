@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertTriangle, Crosshair, FileText, X } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, ArrowUpRight, Crosshair, FileText, X } from "lucide-react";
 
 import { DataOriginBadge } from "@/components/feedback/data-origin-badge";
 import { DataStateBoundary } from "@/components/feedback/data-state-boundary";
@@ -213,6 +214,38 @@ export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
                 </span>
               </div>
             )}
+
+            {inspectedFeature.layerSlug === "karawang-inundation-hotspots" &&
+              typeof inspectedFeature.properties.id === "string" && (
+                <div className="rounded-md border border-primary/25 bg-primary/5 p-2.5 space-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {typeof inspectedFeature.properties.evidence_class === "string" && (
+                      <StatusBadge
+                        status={inspectedFeature.properties.evidence_class}
+                        domain="evidence"
+                      />
+                    )}
+                    {typeof inspectedFeature.properties.review_status === "string" && (
+                      <StatusBadge
+                        status={inspectedFeature.properties.review_status}
+                        domain="review"
+                      />
+                    )}
+                  </div>
+                  <p className="text-[11px] leading-snug text-muted-foreground">
+                    {String(inspectedFeature.properties.frequency_label ?? "")} — statistik
+                    observasi deskriptif, bukan probabilitas banjir.
+                  </p>
+                  <Button asChild size="sm" className="h-7 w-full text-xs">
+                    <Link
+                      href={`/hotspots?selected=${encodeURIComponent(inspectedFeature.properties.id)}`}
+                    >
+                      Buka Detail &amp; Review
+                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </Button>
+                </div>
+              )}
 
             <dl className="divide-y divide-border/70 text-[11px]">
               {Object.entries(inspectedFeature.properties).map(([key, val]) => (

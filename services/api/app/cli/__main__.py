@@ -1,4 +1,4 @@
-"""Unified CLI entrypoint: `python -m app.cli <command>` (PROTOTYPE_PLAN §2 & §6 P2)."""
+"""Unified CLI entrypoint: `python -m app.cli <command>` (PROTOTYPE_PLAN §2 & §6 P2–P4)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,10 @@ import getpass
 import json
 import sys
 from collections.abc import Sequence
+from dataclasses import asdict
 from pathlib import Path
+from typing import Any
+from uuid import UUID
 
 from app.core.config import get_settings
 from app.core.database import create_db_engine, create_session_factory
@@ -21,8 +24,21 @@ from app.modules.catalog.importer import (
     import_facilities,
     import_rivers,
 )
+from app.modules.events.service import import_flood_events_csv
+from app.modules.exposure.engine import (
+    compute_hotspot_and_village_exposure,
+    import_exposure_inputs,
+)
+from app.modules.hotspots.importer import import_inundation_hotspots
 from app.modules.jobs.service import IdempotentJobExistsError
+from app.modules.rainfall.importer import import_rainfall_chirps
 from app.storage.filesystem import FilesystemStorageBackend
+
+
+def _json_default(obj: Any) -> Any:
+    if isinstance(obj, UUID):
+        return str(obj)
+    return str(obj)
 
 
 def _print_summary(summary: ImportSummary) -> None:
@@ -84,10 +100,44 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_ext = sub.add_parser(
         "import-external",
-        help="Import Colab/GEE external manifest (N0-N6: AOI, HydroBASINS, DEM/HAND, CHIRPS).",
+        help="Import Colab/GEE external manifest (N0-N4: AOI, HydroBASINS, DEM/HAND, S1).",
     )
     p_ext.add_argument("--manifest", required=True, type=Path)
     p_ext.add_argument("--force", action="store_true")
+
+    p_rain = sub.add_parser(
+        "import-rainfall",
+        help="Load N3 CHIRPS daily sub-basin & district CSVs into rainfall_observations.",
+    )
+    p_rain.add_argument("--manifest", required=True, type=Path)
+    p_rain.add_argument("--force", action="store_true")
+
+    p_hs = sub.add_parser(
+        "import-hotspots",
+        help="Import N5 candidate hotspot polygons, enrich E3 from N2 COGs, and link areas.",
+    )
+    p_hs.add_argument("--manifest", required=True, type=Path)
+    p_hs.add_argument("--force", action="store_true")
+
+    p_exp_in = sub.add_parser(
+        "import-exposure-inputs",
+        help="Import N6 Google Open Buildings v3 and WorldPop 100 m into PostGIS.",
+    )
+    p_exp_in.add_argument("--manifest", required=True, type=Path)
+    p_exp_in.add_argument("--force", action="store_true")
+
+    p_exp_run = sub.add_parser(
+        "compute-exposure",
+        help="Compute EPSG:32748 exposure per hotspot & village (ST_Union, zero double-count).",
+    )
+    p_exp_run.add_argument("--region", default="karawang")
+
+    p_events = sub.add_parser(
+        "import-events",
+        help="Import historical flood events CSV (PD-13 subset) with honest precision guard.",
+    )
+    p_events.add_argument("--csv", required=True, type=Path)
+    p_events.add_argument("--region", default="karawang")
 
     return parser
 
@@ -176,6 +226,57 @@ def main(argv: Sequence[str] | None = None) -> int:
                 _print_summary(summary)
                 return 0
 
+            if args.command == "import-rainfall":
+                rain_res = import_rainfall_chirps(
+                    db, storage, args.manifest, app_env=settings.app_env, force=args.force
+                )
+                print(
+                    json.dumps(
+                        {"status": "completed", **asdict(rain_res)}, indent=2, default=_json_default
+                    )
+                )
+                return 0
+
+            if args.command == "import-hotspots":
+                hs_res = import_inundation_hotspots(
+                    db, storage, args.manifest, app_env=settings.app_env, force=args.force
+                )
+                print(
+                    json.dumps(
+                        {"status": "completed", **asdict(hs_res)}, indent=2, default=_json_default
+                    )
+                )
+                return 0
+
+            if args.command == "import-exposure-inputs":
+                exp_in = import_exposure_inputs(
+                    db, storage, args.manifest, app_env=settings.app_env, force=args.force
+                )
+                print(
+                    json.dumps(
+                        {"status": "completed", **asdict(exp_in)}, indent=2, default=_json_default
+                    )
+                )
+                return 0
+
+            if args.command == "compute-exposure":
+                exp_out = compute_hotspot_and_village_exposure(db, region_code=args.region)
+                db.commit()
+                print(
+                    json.dumps(
+                        {"status": "completed", **asdict(exp_out)}, indent=2, default=_json_default
+                    )
+                )
+                return 0
+
+            if args.command == "import-events":
+                ev_out = import_flood_events_csv(db, args.csv, region_code=args.region)
+                db.commit()
+                print(
+                    json.dumps({"status": "completed", **ev_out}, indent=2, default=_json_default)
+                )
+                return 0
+
         return 1
     except IdempotentJobExistsError as exc:
         print(
@@ -190,7 +291,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         )
         return 0
-    except (ImportValidationError, ValueError) as exc:
+    except (ImportValidationError, ValueError, FileNotFoundError) as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 2
     finally:

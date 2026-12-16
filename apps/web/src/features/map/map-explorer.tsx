@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 
 import { LayerManagerPanel } from "@/features/map/layer-manager-panel";
@@ -27,16 +27,65 @@ export function MapExplorer() {
   const [cursorInfo, setCursorInfo] = useState<{ lon: number; lat: number; zoom: number } | null>(
     null,
   );
+  const deepLinkAppliedRef = useRef(false);
 
   const leftPanelOpen = useMapStore((s) => s.leftPanelOpen);
   const rightPanelOpen = useMapStore((s) => s.rightPanelOpen);
   const syncFromRegistry = useMapStore((s) => s.syncFromRegistry);
+  const toggleLayer = useMapStore((s) => s.toggleLayer);
+  const set3dMode = useMapStore((s) => s.set3dMode);
+  const requestView = useMapStore((s) => s.requestView);
 
   useEffect(() => {
     if (registry?.layers) {
       syncFromRegistry(registry.layers);
     }
   }, [registry, syncFromRegistry]);
+
+  // Honor deep-link parameters (?bbox=minLon,minLat,maxLon,maxLat&mode=3d&layers=slug1,slug2)
+  useEffect(() => {
+    if (deepLinkAppliedRef.current || !registry?.layers || typeof window === "undefined") {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const bboxParam = params.get("bbox");
+    const modeParam = params.get("mode");
+    const layersParam = params.get("layers");
+    if (!bboxParam && !modeParam && !layersParam) {
+      return;
+    }
+    deepLinkAppliedRef.current = true;
+
+    if (layersParam) {
+      for (const slug of layersParam
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)) {
+        toggleLayer(slug, true);
+      }
+    }
+
+    const want3d = modeParam === "3d";
+    if (want3d) {
+      set3dMode(true);
+    }
+
+    if (bboxParam) {
+      const nums = bboxParam.split(",").map(Number);
+      if (nums.length === 4 && nums.every((n) => Number.isFinite(n))) {
+        const [minLon, minLat, maxLon, maxLat] = nums as [number, number, number, number];
+        // Add small padding so single hotspots aren't overly tight.
+        const padLon = Math.max(0.004, (maxLon - minLon) * 0.35);
+        const padLat = Math.max(0.004, (maxLat - minLat) * 0.35);
+        requestView({
+          bbox: [minLon - padLon, minLat - padLat, maxLon + padLon, maxLat + padLat],
+          pitch: want3d ? 54 : 0,
+          bearing: want3d ? -18 : 0,
+          label: "Fokus wilayah terpilih",
+        });
+      }
+    }
+  }, [registry, toggleLayer, set3dMode, requestView]);
 
   const groups = registry?.groups ?? [];
   const layers = registry?.layers ?? [];

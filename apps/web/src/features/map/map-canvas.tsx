@@ -163,6 +163,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
   const setInspectedFeature = useMapStore((s) => s.setInspectedFeature);
 
   const visibleLayersRef = useRef(visibleLayers);
+  const is3dModeRef = useRef(is3dMode);
   const setInspectedFeatureRef = useRef(setInspectedFeature);
 
   useEffect(() => {
@@ -176,6 +177,10 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
   useEffect(() => {
     visibleLayersRef.current = visibleLayers;
   }, [visibleLayers]);
+
+  useEffect(() => {
+    is3dModeRef.current = is3dMode;
+  }, [is3dMode]);
 
   useEffect(() => {
     setInspectedFeatureRef.current = setInspectedFeature;
@@ -234,9 +239,17 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
       if (!styleReadyRef.current) {
         return [];
       }
-      return computeHitTestPriority(layersRef.current, visibleLayersRef.current).filter((target) =>
-        Boolean(map.getLayer(target.mapLayerId)),
-      );
+      return computeHitTestPriority(layersRef.current, visibleLayersRef.current)
+        .map((target) => {
+          if (target.layer.layer_type === "vector_tiles" && is3dModeRef.current) {
+            return {
+              ...target,
+              mapLayerId: `fip-mvt-extrusion-${target.layer.slug}`,
+            };
+          }
+          return target;
+        })
+        .filter((target) => Boolean(map.getLayer(target.mapLayerId)));
     };
 
     const onStyleLoad = () => {
@@ -660,12 +673,141 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
       enforceOverlayZOrder(map, layersRef.current);
     };
 
+    const syncVectorTileLayer = (layer: MapLayer) => {
+      const tileTemplate =
+        typeof layer.source_config.tile_url_template === "string"
+          ? layer.source_config.tile_url_template
+          : null;
+      const sourceLayer =
+        typeof layer.source_config.source_layer === "string"
+          ? layer.source_config.source_layer
+          : "buildings";
+      if (!tileTemplate) {
+        return;
+      }
+
+      const sourceId = `fip-mvt-src-${layer.slug}`;
+      const fillId = `fip-mvt-fill-${layer.slug}`;
+      const lineId = `fip-mvt-line-${layer.slug}`;
+      const extrudeId = `fip-mvt-extrusion-${layer.slug}`;
+
+      const isVisible = Boolean(visibleLayers[layer.slug]);
+      const opacity = layerOpacities[layer.slug] ?? layer.default_opacity;
+      const normalColor =
+        typeof layer.style.fillColor === "string" ? layer.style.fillColor : "#64748B";
+      const hotspotColor =
+        typeof layer.style.hotspotColor === "string" ? layer.style.hotspotColor : "#EA580C";
+      const outlineColor =
+        typeof layer.style.lineColor === "string" ? layer.style.lineColor : "#334155";
+      const defaultHeight =
+        typeof layer.source_config.extrusion_height_m === "number"
+          ? layer.source_config.extrusion_height_m
+          : 4.5;
+
+      if (!isVisible) {
+        for (const lid of [fillId, lineId, extrudeId]) {
+          if (map.getLayer(lid)) {
+            map.setLayoutProperty(lid, "visibility", "none");
+          }
+        }
+        return;
+      }
+
+      if (!map.getSource(sourceId)) {
+        const absoluteUrl =
+          typeof window !== "undefined" && tileTemplate.startsWith("/")
+            ? `${window.location.origin}${tileTemplate}`
+            : tileTemplate;
+        const mvtBounds = region?.default_view.bbox;
+        map.addSource(sourceId, {
+          type: "vector",
+          tiles: [absoluteUrl],
+          minzoom: Math.max(13, Math.floor(layer.min_zoom || 13)),
+          maxzoom: 17,
+          ...(mvtBounds ? { bounds: mvtBounds } : {}),
+        });
+      }
+
+      const colorExpr: ExpressionSpecification = [
+        "case",
+        ["==", ["get", "in_active_hotspot"], true],
+        hotspotColor,
+        normalColor,
+      ];
+
+      if (!map.getLayer(fillId)) {
+        map.addLayer({
+          id: fillId,
+          type: "fill",
+          source: sourceId,
+          "source-layer": sourceLayer,
+          minzoom: 13,
+          layout: {
+            visibility: is3dMode ? "none" : "visible",
+          },
+          paint: {
+            "fill-color": colorExpr,
+            "fill-opacity": opacity,
+          },
+        });
+      } else {
+        map.setLayoutProperty(fillId, "visibility", is3dMode ? "none" : "visible");
+        map.setPaintProperty(fillId, "fill-opacity", opacity);
+      }
+
+      if (!map.getLayer(lineId)) {
+        map.addLayer({
+          id: lineId,
+          type: "line",
+          source: sourceId,
+          "source-layer": sourceLayer,
+          minzoom: 14,
+          layout: {
+            visibility: is3dMode ? "none" : "visible",
+          },
+          paint: {
+            "line-color": outlineColor,
+            "line-width": 0.6,
+            "line-opacity": Math.min(0.85, opacity),
+          },
+        });
+      } else {
+        map.setLayoutProperty(lineId, "visibility", is3dMode ? "none" : "visible");
+      }
+
+      if (!map.getLayer(extrudeId)) {
+        map.addLayer({
+          id: extrudeId,
+          type: "fill-extrusion",
+          source: sourceId,
+          "source-layer": sourceLayer,
+          minzoom: 13,
+          layout: {
+            visibility: is3dMode ? "visible" : "none",
+          },
+          paint: {
+            "fill-extrusion-color": colorExpr,
+            "fill-extrusion-height": ["coalesce", ["get", "height_m"], defaultHeight],
+            "fill-extrusion-base": 0,
+            "fill-extrusion-opacity": Math.min(0.92, opacity),
+          },
+        });
+      } else {
+        map.setLayoutProperty(extrudeId, "visibility", is3dMode ? "visible" : "none");
+        map.setPaintProperty(extrudeId, "fill-extrusion-opacity", Math.min(0.92, opacity));
+      }
+
+      enforceOverlayZOrder(map, layersRef.current);
+    };
+
     for (const layer of layers) {
       if (layer.status !== "available" && layer.status !== "stale") {
         continue;
       }
       if (layer.layer_type === "raster_tiles") {
         syncRasterLayer(layer);
+      } else if (layer.layer_type === "vector_tiles") {
+        syncVectorTileLayer(layer);
       } else if (layer.layer_type === "geojson") {
         void syncGeoJsonLayer(layer);
       }
@@ -674,7 +816,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     return () => {
       cancelled = true;
     };
-  }, [layers, visibleLayers, layerOpacities, styleRevision, region]);
+  }, [layers, visibleLayers, layerOpacities, styleRevision, region, is3dMode]);
 
   if (webglError) {
     return (

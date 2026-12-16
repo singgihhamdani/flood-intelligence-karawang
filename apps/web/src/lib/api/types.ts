@@ -1,4 +1,10 @@
-import type { DataOrigin, DatasetLayerStatus, QualityStatus } from "@/lib/status/registry";
+import type {
+  DataOrigin,
+  DatasetLayerStatus,
+  HotspotEvidenceClass,
+  QualityStatus,
+  ReviewStatus,
+} from "@/lib/status/registry";
 
 export interface ApiEnvelope<T> {
   data: T;
@@ -163,6 +169,18 @@ export interface OverviewIndicator {
   unavailable_reason: string | null;
 }
 
+export interface OverviewVillageRankItem {
+  area_id: string;
+  village_name: string;
+  district_name: string;
+  hotspot_count: number;
+  hotspot_area_ha?: number | null;
+  exposed_buildings: number | null;
+  exposed_population?: number | null;
+  exposed_facilities?: number | null;
+  bbox?: [number, number, number, number] | null;
+}
+
 export interface OverviewData {
   region: {
     code: string;
@@ -182,18 +200,13 @@ export interface OverviewData {
   indicators: OverviewIndicator[];
   top_villages: {
     status: "available" | "stale" | "unavailable";
-    items: Array<{
-      area_id: string;
-      village_name: string;
-      district_name: string;
-      hotspot_count: number;
-      exposed_buildings: number | null;
-    }>;
+    items: OverviewVillageRankItem[];
     unavailable_reason: string | null;
   };
   pending_reviews: {
     status: "available" | "stale" | "unavailable";
     count: number | null;
+    total_including_cropland?: number | null;
     unavailable_reason: string | null;
   };
 }
@@ -262,4 +275,258 @@ export interface MapLayer {
 export interface LayerRegistryData {
   groups: LayerGroup[];
   layers: MapLayer[];
+}
+
+// ---------------------------------------------------------------------------
+// P4: Hotspots, Village Ranking, Flood Events, Rainfall, Exposure
+// ---------------------------------------------------------------------------
+
+export type HotspotLandContext = "settlement" | "cropland" | "aquaculture" | "mixed" | "other";
+
+export interface HotspotExposureSummary {
+  buildings_count: number | null;
+  building_area_m2: number | null;
+  population_estimated: number | null;
+  facilities_count: number | null;
+  facility_breakdown: Record<string, number>;
+  is_estimate: boolean;
+  source_note: string;
+}
+
+export interface HotspotListItem {
+  id: string;
+  hotspot_code: string;
+  evidence_class: HotspotEvidenceClass;
+  review_status: ReviewStatus;
+  land_context: HotspotLandContext;
+  within_region: boolean;
+  area_m2: number;
+  area_ha: number;
+  observation_count: number | null;
+  detection_count: number | null;
+  frequency_ratio: number | null;
+  frequency_label: string | null;
+  first_detected_at: string | null;
+  last_detected_at: string | null;
+  reported_event_count: number;
+  primary_village: string | null;
+  primary_district: string | null;
+  centroid: [number, number];
+  bbox: [number, number, number, number];
+  land_fractions: Record<string, number>;
+  physical_indicators: Record<string, unknown>;
+  exposure_summary: HotspotExposureSummary;
+  flags: string[];
+  explanation: string;
+}
+
+export interface HotspotAreaOverlap {
+  admin_area_id: string;
+  code: string;
+  name: string;
+  level: string;
+  overlap_ha: number;
+}
+
+export interface HotspotExposedFacility {
+  id: string;
+  name: string | null;
+  facility_type: string;
+  village_name: string | null;
+}
+
+export interface HotspotEvidenceItem {
+  id: string;
+  evidence_type: string;
+  flood_event_id: string | null;
+  event_title: string | null;
+  event_start: string | null;
+  location_precision: string | null;
+  verification_status: string | null;
+  source_reference: string | null;
+  note: string | null;
+  linked_at: string;
+}
+
+export interface HotspotReviewItem {
+  id: string;
+  reviewer_id: string;
+  reviewer_name: string;
+  from_status: ReviewStatus;
+  to_status: ReviewStatus;
+  reason: string;
+  reviewed_at: string;
+}
+
+export interface HotspotDetail extends HotspotListItem {
+  analysis_run_id: string;
+  methodology_code: string;
+  methodology_version: string;
+  validation_status: string;
+  areas: HotspotAreaOverlap[];
+  exposed_facilities: HotspotExposedFacility[];
+  evidence: HotspotEvidenceItem[];
+  reviews: HotspotReviewItem[];
+}
+
+export interface HotspotSummary {
+  within_region_total: number;
+  active_total: number;
+  settlement_and_mixed_active: number;
+  cropland_active: number;
+  by_evidence_class: Record<string, number>;
+  by_land_context: Record<string, number>;
+  by_review_status: Record<string, number>;
+  note: string;
+}
+
+export interface VillageRankingItem {
+  rank: number;
+  admin_area_id: string;
+  village_code: string;
+  village_name: string;
+  district_id: string | null;
+  district_name: string;
+  village_area_km2: number | null;
+  bbox: [number, number, number, number] | null;
+  hotspot_count: number;
+  confirmed_count: number;
+  hotspot_area_ha: number;
+  exposed_buildings: number | null;
+  total_buildings_in_village: number | null;
+  exposed_building_area_m2: number | null;
+  exposed_population: number | null;
+  total_population_in_village: number | null;
+  exposed_facilities: number | null;
+  total_facilities_in_village: number | null;
+  is_estimate: boolean;
+  prototype_source: boolean;
+}
+
+export interface FloodEventItem {
+  id: string;
+  title: string;
+  event_start: string;
+  event_end: string | null;
+  time_precision: string;
+  location_precision: string;
+  location_description: string | null;
+  description: string | null;
+  source_type: string;
+  source_reference: string;
+  source_url: string | null;
+  reported_depth_cm: number | null;
+  reported_impacts: Record<string, unknown>;
+  verification_status: string;
+  data_origin: string;
+  centroid: [number, number] | null;
+  area_names: string[];
+  linked_hotspot_count: number;
+  created_at: string;
+}
+
+export interface FloodEventCreatePayload {
+  title: string;
+  event_start: string;
+  event_end?: string | null;
+  time_precision?: "exact" | "date" | "month";
+  location_precision: "exact" | "approximate" | "street" | "village" | "district" | "regency";
+  lon?: number | null;
+  lat?: number | null;
+  admin_area_id?: string | null;
+  location_description?: string | null;
+  description?: string | null;
+  source_type: "bpbd" | "bnpb" | "pemda" | "field_survey" | "news_media" | "community" | "other";
+  source_reference: string;
+  source_url?: string | null;
+  reported_depth_cm?: number | null;
+  verification_status?: "unverified" | "under_review" | "verified" | "rejected";
+}
+
+export interface FloodEventCreateResult {
+  event: FloodEventItem;
+  linked_area_count: number;
+  linked_hotspot_ids: string[];
+  promoted_hotspot_ids: string[];
+  link_policy_note: string;
+}
+
+export interface RainfallZoneSummary {
+  zone_id: string;
+  zone_code: string;
+  zone_name: string;
+  zone_kind: "hydrological_unit" | "administrative_area";
+  role: string | null;
+  role_label: string | null;
+  latest_date: string | null;
+  latest_day_mm: number | null;
+  rolling_3d_mm: number | null;
+  rolling_7d_mm: number | null;
+  rolling_30d_mm: number | null;
+  intensity_class: string;
+  bbox: [number, number, number, number] | null;
+}
+
+export interface RainfallZonesData {
+  data_origin: "satellite_estimate";
+  source_name: string;
+  aggregation_tz: string;
+  archive_start: string | null;
+  archive_end: string | null;
+  reservoir_notice: string;
+  subbasins: RainfallZoneSummary[];
+  districts: RainfallZoneSummary[];
+}
+
+export interface RainfallPoint {
+  date: string;
+  mean_mm: number;
+  max_mm: number | null;
+  min_mm: number | null;
+  rolling_3d_mm: number;
+  rolling_7d_mm: number;
+  rolling_30d_mm: number;
+}
+
+export interface RainfallTimeseriesData {
+  zone_id: string;
+  zone_code: string;
+  zone_name: string;
+  zone_kind: "hydrological_unit" | "administrative_area";
+  role: string | null;
+  role_label: string | null;
+  data_origin: "satellite_estimate";
+  source_name: string;
+  aggregation_tz: string;
+  start_date: string | null;
+  end_date: string | null;
+  reservoir_notice: string;
+  stats: {
+    days_count: number;
+    total_mm: number;
+    mean_daily_mm: number;
+    max_daily_mm: number;
+    max_daily_date: string | null;
+    rainy_days_ge_1mm: number;
+    heavy_rain_days_ge_50mm: number;
+  };
+  series: RainfallPoint[];
+}
+
+export interface RainfallCompareGroup {
+  role: string;
+  role_label: string;
+  zone_count: number;
+  total_mm: number;
+  max_daily_mm: number;
+  daily: Array<{ date: string; mean_mm: number }>;
+}
+
+export interface RainfallCompareData {
+  data_origin: "satellite_estimate";
+  aggregation_tz: string;
+  start_date: string | null;
+  end_date: string | null;
+  reservoir_notice: string;
+  groups: RainfallCompareGroup[];
 }

@@ -43,6 +43,15 @@ def p2_env(tmp_path: Path) -> Generator[tuple[TestClient, Path], None, None]:
             text(
                 """
                 TRUNCATE TABLE
+                    public.exposure_features,
+                    public.exposure_results,
+                    public.inundation_hotspot_reviews,
+                    public.inundation_hotspot_evidence,
+                    public.inundation_hotspot_areas,
+                    public.inundation_hotspots,
+                    public.flood_event_areas,
+                    public.flood_events,
+                    public.rainfall_observations,
                     public.population_grids,
                     public.buildings,
                     public.critical_facilities,

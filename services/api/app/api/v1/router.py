@@ -8,9 +8,13 @@ from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.catalog.datasets_router import router as datasets_router
 from app.modules.catalog.router import router as layers_router
+from app.modules.events.router import router as events_router
+from app.modules.exposure.router import router as exposure_router
+from app.modules.hotspots.router import router as hotspots_router
 from app.modules.hydrology.router import router as hydrology_router
 from app.modules.jobs.router import router as jobs_router
 from app.modules.overview.router import router as overview_router
+from app.modules.rainfall.router import router as rainfall_router
 from app.modules.reference.router import router as reference_router
 from app.modules.regions.router import router as regions_router
 
@@ -26,3 +30,7 @@ api_v1_router.include_router(datasets_router)
 api_v1_router.include_router(jobs_router)
 api_v1_router.include_router(overview_router)
 api_v1_router.include_router(layers_router)
+api_v1_router.include_router(rainfall_router)
+api_v1_router.include_router(events_router)
+api_v1_router.include_router(hotspots_router)
+api_v1_router.include_router(exposure_router)

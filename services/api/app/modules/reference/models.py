@@ -132,6 +132,7 @@ class Building(Base):
         Uuid(as_uuid=True), ForeignKey("data_assets.id"), nullable=False
     )
     source_feature_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    in_active_hotspot: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

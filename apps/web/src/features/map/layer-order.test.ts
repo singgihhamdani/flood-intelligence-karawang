@@ -103,4 +103,23 @@ describe("MapLibre overlay Z-order and hit-test priority", () => {
       "fip-fill-admin",
     ]);
   });
+
+  it("emits MVT fill, line, and 3D extrusion IDs for vector_tiles layers", () => {
+    const buildingsMvt = makeLayer({
+      slug: "karawang-buildings-openbuildings",
+      layer_type: "vector_tiles",
+      sort_order: 80,
+      source_config: { geometry_type: "polygon", source_layer: "buildings" },
+    });
+    const zOrder = computeCanonicalZOrder([facilities, buildingsMvt, admin]);
+    expect(zOrder).toEqual([
+      "fip-fill-admin",
+      "fip-line-admin-villages",
+      "fip-line-admin",
+      "fip-mvt-fill-karawang-buildings-openbuildings",
+      "fip-mvt-line-karawang-buildings-openbuildings",
+      "fip-mvt-extrusion-karawang-buildings-openbuildings",
+      "fip-circle-facilities",
+    ]);
+  });
 });

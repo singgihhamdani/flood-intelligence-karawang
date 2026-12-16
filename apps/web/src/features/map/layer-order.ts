@@ -34,6 +34,13 @@ export function getMapLibreLayerIds(layer: MapLayer): string[] {
   if (tier === "raster") {
     return [`fip-raster-${layer.slug}`];
   }
+  if (layer.layer_type === "vector_tiles") {
+    return [
+      `fip-mvt-fill-${layer.slug}`,
+      `fip-mvt-line-${layer.slug}`,
+      `fip-mvt-extrusion-${layer.slug}`,
+    ];
+  }
   if (tier === "point") {
     return [`fip-circle-${layer.slug}`];
   }
@@ -55,6 +62,9 @@ export function getInteractiveLayerId(layer: MapLayer): string | null {
   const tier = getLayerOverlayTier(layer);
   if (tier === "raster") {
     return null;
+  }
+  if (layer.layer_type === "vector_tiles") {
+    return `fip-mvt-fill-${layer.slug}`;
   }
   if (tier === "point") {
     return `fip-circle-${layer.slug}`;

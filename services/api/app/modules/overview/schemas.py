@@ -53,7 +53,11 @@ class OverviewVillageRankItem(BaseModel):
     village_name: str
     district_name: str
     hotspot_count: int
+    hotspot_area_ha: float | None = None
     exposed_buildings: int | None = None
+    exposed_population: float | None = None
+    exposed_facilities: int | None = None
+    bbox: list[float] | None = None
 
 
 class OverviewTopVillages(BaseModel):
@@ -65,6 +69,7 @@ class OverviewTopVillages(BaseModel):
 class OverviewPendingReviews(BaseModel):
     status: IndicatorStatus
     count: int | None = None
+    total_including_cropland: int | None = None
     unavailable_reason: str | None = None
 
 

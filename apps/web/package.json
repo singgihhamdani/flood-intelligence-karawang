@@ -4,7 +4,10 @@
   "private": true,
   "packageManager": "pnpm@10.34.10",
   "scripts": {
+    "sync:worker": "node scripts/sync-maplibre-worker.mjs",
+    "predev": "node scripts/sync-maplibre-worker.mjs",
     "dev": "next dev --hostname 127.0.0.1 --port 3000",
+    "prebuild": "node scripts/sync-maplibre-worker.mjs",
     "build": "next build",
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "lint": "eslint .",

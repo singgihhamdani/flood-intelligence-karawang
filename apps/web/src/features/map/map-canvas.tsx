@@ -6,6 +6,7 @@ import {
   Map as MapLibreMap,
   NavigationControl,
   ScaleControl,
+  setWorkerUrl,
   type GeoJSONSource,
   type MapMouseEvent,
 } from "maplibre-gl";
@@ -112,6 +113,10 @@ export default function MapCanvas({ region, layers }: MapCanvasProps) {
     if (!container || mapRef.current) {
       return;
     }
+
+    // MapLibre v6 resolves ./maplibre-gl-worker.mjs relative to import.meta.url, which breaks
+    // under Next.js Turbopack chunks; serve the official ESM worker from /public instead.
+    setWorkerUrl("/maplibre-gl-worker.mjs");
 
     const defaultCenter: [number, number] = region?.default_view.center ?? [107.365, -6.265];
     const defaultZoom = region?.default_view.zoom ?? 10.2;

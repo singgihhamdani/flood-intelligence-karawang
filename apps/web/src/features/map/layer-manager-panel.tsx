@@ -82,7 +82,7 @@ export function LayerManagerPanel({
         </Button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto">
         {isLoading ? (
           <div className="p-3">
             <DataStateBoundary state="loading" title="Memuat katalog layer..." />
@@ -163,7 +163,7 @@ export function LayerManagerPanel({
                                     ? `Tampilkan atau sembunyikan ${layer.name}`
                                     : (layer.unavailable_reason ?? "Data belum tersedia")
                                 }
-                                className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-input accent-primary disabled:cursor-not-allowed disabled:opacity-35"
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-input accent-primary disabled:cursor-not-allowed disabled:opacity-50"
                               />
                               <button
                                 type="button"
@@ -180,31 +180,34 @@ export function LayerManagerPanel({
                                 >
                                   {layer.name}
                                 </div>
-                                <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground">
-                                  {highlightBadge ? (
-                                    <StatusBadge
-                                      status={layer.is_demo ? "demo" : layer.status}
-                                      domain="dataset"
-                                      labelOverride={layer.is_demo ? "DEMO DATA" : undefined}
-                                      className="px-1.5 py-0 text-[10px]"
-                                    />
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1">
-                                      <StatusIcon
-                                        className="h-2.5 w-2.5 shrink-0"
-                                        aria-hidden="true"
+                                <div className="mt-1 space-y-0.5 text-[10px] leading-tight text-muted-foreground">
+                                  <div>
+                                    {highlightBadge ? (
+                                      <StatusBadge
+                                        status={layer.is_demo ? "demo" : layer.status}
+                                        domain="dataset"
+                                        labelOverride={layer.is_demo ? "DEMO DATA" : undefined}
+                                        className="px-1.5 py-0 text-[10px]"
                                       />
-                                      <span>{statusDesc.label}</span>
-                                    </span>
-                                  )}
-                                  <span aria-hidden="true">·</span>
-                                  <span>{originDesc.label}</span>
-                                  {layer.prototype_source && !layer.is_demo && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span className="text-warning">Non-resmi</span>
-                                    </>
-                                  )}
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1">
+                                        <StatusIcon
+                                          className="h-2.5 w-2.5 shrink-0"
+                                          aria-hidden="true"
+                                        />
+                                        <span>{statusDesc.label}</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    <span>{originDesc.label}</span>
+                                    {layer.prototype_source && !layer.is_demo && (
+                                      <>
+                                        <span aria-hidden="true">·</span>
+                                        <span className="text-warning">Non-resmi</span>
+                                      </>
+                                    )}
+                                  </div>
                                 </div>
                               </button>
                               <button

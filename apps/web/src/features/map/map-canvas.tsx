@@ -120,8 +120,10 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     // under Next.js Turbopack chunks; serve the official ESM worker from /public instead.
     setWorkerUrl("/maplibre-gl-worker.mjs");
 
-    const defaultCenter: [number, number] = region?.default_view.center ?? [107.365, -6.265];
-    const defaultZoom = region?.default_view.zoom ?? 10.2;
+    const defaultBbox: [number, number, number, number] = region?.default_view.bbox ?? [
+      107.08, -6.6, 107.65, -5.93,
+    ];
+    const [minLon, minLat, maxLon, maxLat] = defaultBbox;
     const basemap = getBasemapOption(useMapStore.getState().basemapId);
 
     let map: MapLibreMap;
@@ -129,8 +131,13 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
       map = new MapLibreMap({
         container,
         style: basemap.style,
-        center: defaultCenter,
-        zoom: defaultZoom,
+        bounds: [
+          [minLon, minLat],
+          [maxLon, maxLat],
+        ],
+        fitBoundsOptions: {
+          padding: { top: 64, bottom: 56, left: 48, right: 48 },
+        },
         maxPitch: 70,
         attributionControl: false,
       });

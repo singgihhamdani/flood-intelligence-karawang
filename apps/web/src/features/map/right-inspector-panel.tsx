@@ -77,7 +77,7 @@ export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
         </Button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5">
+      <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-3.5">
         {activeTab === "metadata" ? (
           selectedLayer ? (
             <div className="divide-y divide-border/70 text-xs">

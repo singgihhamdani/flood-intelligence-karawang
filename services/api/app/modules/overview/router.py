@@ -1,12 +1,22 @@
-"""Router for GET /api/v1/overview (honest P1 contract until P2-P4 data import)."""
+"""Router for GET /api/v1/overview (live catalog freshness + honest P4 indicator states)."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from datetime import datetime
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.core.database import get_db
 from app.core.region_config import RegionConfig
 from app.core.responses import ApiResponse
+from app.modules.auth.dependencies import require_internal_read_access
+from app.modules.auth.service import AuthenticatedPrincipal
 from app.modules.overview.schemas import (
     OverviewFreshness,
     OverviewIndicator,
@@ -20,10 +30,53 @@ router = APIRouter(tags=["overview"])
 
 
 @router.get("/overview", response_model=ApiResponse[OverviewOut])
-def get_overview(request: Request) -> ApiResponse[OverviewOut]:
-    """Return decision-support overview indicators with honest unavailable states."""
+def get_overview(
+    request: Request,
+    _principal: AuthenticatedPrincipal | None = Depends(require_internal_read_access),
+    db: Session = Depends(get_db),
+) -> ApiResponse[OverviewOut]:
+    """Return overview with live catalog freshness and honest unavailable states."""
     region: RegionConfig = request.app.state.region_config
     settings: Settings = request.app.state.settings
+
+    available_datasets = 0
+    last_updated_iso: str | None = None
+    if isinstance(request.app.state.db_engine, Engine):
+        try:
+            row = (
+                db.execute(
+                    text(
+                        """
+                        SELECT
+                            COUNT(*) FILTER (
+                                WHERE status IN ('available', 'stale') AND is_demo = false
+                            ) AS available_count,
+                            MAX(COALESCE(last_processed_at, updated_at)) FILTER (
+                                WHERE status IN ('available', 'stale') AND is_demo = false
+                            ) AS last_updated
+                        FROM public.datasets
+                        """
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if row is not None:
+                available_datasets = int(row["available_count"] or 0)
+                last_dt = row["last_updated"]
+                if isinstance(last_dt, datetime):
+                    last_updated_iso = last_dt.isoformat()
+        except SQLAlchemyError:
+            db.rollback()
+
+    freshness_status: Literal["available", "stale", "unavailable"] = (
+        "available" if available_datasets > 0 else "unavailable"
+    )
+    freshness_note = (
+        f"{available_datasets} dari 13 dataset prototype telah diimpor dan lolos QA di PostGIS."
+        if available_datasets > 0
+        else "Belum ada dataset terimpor ke PostGIS (tahap P1; impor aktif mulai P2)."
+    )
 
     indicators = [
         OverviewIndicator(
@@ -66,8 +119,8 @@ def get_overview(request: Request) -> ApiResponse[OverviewOut]:
             value=None,
             unit="mm/hari",
             unavailable_reason=(
-                "Data belum tersedia di database — memerlukan impor CHIRPS harian "
-                "(PD-05) dan batas sub-DAS (PD-02) di P2–P4."
+                "CSV CHIRPS N3 terdaftar di Katalog Data; tabel seri waktu rainfall_observations "
+                "dan grafik harian aktif pada tahap P4."
             ),
         ),
         OverviewIndicator(
@@ -93,15 +146,16 @@ def get_overview(request: Request) -> ApiResponse[OverviewOut]:
             ),
             prototype_mode=settings.app_env != "production",
             prototype_notice=(
-                "Mode Prototype — seluruh indikator belum memiliki data terimpor di database. "
-                "Tidak ada angka simulasi atau kedalaman genangan yang ditampilkan."
+                "Mode Prototype — dataset fondasi Karawang tampil dari sumber publik non-resmi "
+                "(ADR-035). Indikator titik rawan, paparan, dan kejadian tetap berstatus belum "
+                "tersedia hingga P4; tidak ada angka kedalaman atau prediksi."
             ),
             freshness=OverviewFreshness(
-                status="unavailable",
-                last_updated_at=None,
-                available_datasets=0,
+                status=freshness_status,
+                last_updated_at=last_updated_iso,
+                available_datasets=available_datasets,
                 total_planned_datasets=13,
-                note="Belum ada dataset terimpor ke PostGIS (tahap P1; impor aktif mulai P2).",
+                note=freshness_note,
             ),
             indicators=indicators,
             top_villages=OverviewTopVillages(

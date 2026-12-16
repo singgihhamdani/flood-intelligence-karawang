@@ -7,6 +7,7 @@ import {
   NavigationControl,
   ScaleControl,
   setWorkerUrl,
+  type ExpressionSpecification,
   type GeoJSONSource,
   type MapMouseEvent,
 } from "maplibre-gl";
@@ -57,10 +58,20 @@ function bboxToPolygonFeature(
   };
 }
 
-function addApproxBoundaryOverlay(map: MapLibreMap, region: RegionCurrent | undefined) {
+function syncApproxBoundaryOverlay(map: MapLibreMap, region: RegionCurrent | undefined) {
   if (!region || !region.default_view.is_approximate) {
+    if (map.getLayer(APPROX_BBOX_LINE_ID)) {
+      map.removeLayer(APPROX_BBOX_LINE_ID);
+    }
+    if (map.getLayer(APPROX_BBOX_FILL_ID)) {
+      map.removeLayer(APPROX_BBOX_FILL_ID);
+    }
+    if (map.getSource(APPROX_BBOX_SOURCE_ID)) {
+      map.removeSource(APPROX_BBOX_SOURCE_ID);
+    }
     return;
   }
+
   const fc = bboxToPolygonFeature(region.default_view.bbox, `${region.name} (bbox perkiraan)`);
   if (!map.getSource(APPROX_BBOX_SOURCE_ID)) {
     map.addSource(APPROX_BBOX_SOURCE_ID, { type: "geojson", data: fc });
@@ -87,6 +98,46 @@ function addApproxBoundaryOverlay(map: MapLibreMap, region: RegionCurrent | unde
     const src = map.getSource(APPROX_BBOX_SOURCE_ID) as GeoJSONSource | undefined;
     src?.setData(fc);
   }
+}
+
+function buildMatchColorExpression(
+  style: Record<string, unknown>,
+  fallbackColor: string,
+): string | ExpressionSpecification {
+  const classProperty = typeof style.classProperty === "string" ? style.classProperty : null;
+  const classColors =
+    style.classColors && typeof style.classColors === "object"
+      ? (style.classColors as Record<string, unknown>)
+      : null;
+
+  if (!classProperty || !classColors) {
+    return fallbackColor;
+  }
+
+  const entries = Object.entries(classColors).filter(
+    (pair): pair is [string, string] => typeof pair[1] === "string",
+  );
+  if (entries.length === 0) {
+    return fallbackColor;
+  }
+
+  const expr: unknown[] = ["match", ["get", classProperty]];
+  for (const [key, color] of entries) {
+    expr.push(key, color);
+  }
+  expr.push(fallbackColor);
+  return expr as ExpressionSpecification;
+}
+
+function findFirstVectorOverlayId(map: MapLibreMap): string | undefined {
+  const styleLayers = map.getStyle()?.layers ?? [];
+  const found = styleLayers.find(
+    (lyr) =>
+      lyr.id.startsWith("fip-fill-") ||
+      lyr.id.startsWith("fip-line-") ||
+      lyr.id.startsWith("fip-circle-"),
+  );
+  return found?.id;
 }
 
 export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasProps) {
@@ -157,7 +208,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
 
     const onStyleLoad = () => {
       styleReadyRef.current = true;
-      addApproxBoundaryOverlay(map, region);
+      syncApproxBoundaryOverlay(map, region);
       setStyleRevision((rev) => rev + 1);
     };
 
@@ -196,7 +247,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     if (!map || !styleReadyRef.current) {
       return;
     }
-    addApproxBoundaryOverlay(map, region);
+    syncApproxBoundaryOverlay(map, region);
   }, [region, styleRevision]);
 
   // Switch basemap style cleanly when user changes basemapId
@@ -231,7 +282,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
           [maxLon, maxLat],
         ],
         {
-          padding: { top: 64, bottom: 48, left: 48, right: 48 },
+          padding: { top: 64, bottom: 56, left: 48, right: 48 },
           duration: 750,
           pitch: viewCommand.pitch,
           bearing: viewCommand.bearing,
@@ -249,7 +300,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     });
   }, [viewCommand]);
 
-  // Sync available GeoJSON layers (e.g. DEMO grid when ALLOW_DEMO_DATA=true, and P2+ vector layers)
+  // Sync available GeoJSON & Raster Tile (TiTiler COG) layers
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReadyRef.current) {
@@ -258,28 +309,107 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
 
     let cancelled = false;
 
-    const syncGeoJsonLayer = async (layer: MapLayer) => {
-      if (layer.layer_type !== "geojson" || layer.status !== "available") {
+    const bindInspectInteraction = (targetLayerId: string, layer: MapLayer) => {
+      map.on("click", targetLayerId, (event) => {
+        const feature = event.features?.[0];
+        if (!feature) {
+          return;
+        }
+        setInspectedFeature({
+          layerSlug: layer.slug,
+          layerName: layer.name,
+          properties: (feature.properties ?? {}) as Record<string, unknown>,
+          lngLat: [event.lngLat.lng, event.lngLat.lat],
+        });
+      });
+      map.on("mouseenter", targetLayerId, () => {
+        map.getCanvas().style.cursor = "pointer";
+      });
+      map.on("mouseleave", targetLayerId, () => {
+        map.getCanvas().style.cursor = "";
+      });
+    };
+
+    const syncRasterLayer = (layer: MapLayer) => {
+      const tileTemplate =
+        typeof layer.source_config.tile_url_template === "string"
+          ? layer.source_config.tile_url_template
+          : null;
+      if (!tileTemplate) {
         return;
       }
+
+      const sourceId = `fip-raster-src-${layer.slug}`;
+      const rasterLayerId = `fip-raster-${layer.slug}`;
+      const isVisible = Boolean(visibleLayers[layer.slug]);
+      const opacity = layerOpacities[layer.slug] ?? layer.default_opacity;
+
+      if (!isVisible) {
+        if (map.getLayer(rasterLayerId)) {
+          map.setLayoutProperty(rasterLayerId, "visibility", "none");
+        }
+        return;
+      }
+
+      if (!map.getSource(sourceId)) {
+        const absoluteUrl =
+          typeof window !== "undefined" && tileTemplate.startsWith("/")
+            ? `${window.location.origin}${tileTemplate}`
+            : tileTemplate;
+        map.addSource(sourceId, {
+          type: "raster",
+          tiles: [absoluteUrl],
+          tileSize:
+            typeof layer.source_config.tile_size === "number" ? layer.source_config.tile_size : 256,
+        });
+      }
+
+      if (!map.getLayer(rasterLayerId)) {
+        // Place raster layers below vector overlays so boundaries and rivers stay sharp on top.
+        const beforeId = findFirstVectorOverlayId(map);
+        map.addLayer(
+          {
+            id: rasterLayerId,
+            type: "raster",
+            source: sourceId,
+            paint: {
+              "raster-opacity": opacity,
+            },
+          },
+          beforeId,
+        );
+      } else {
+        map.setLayoutProperty(rasterLayerId, "visibility", "visible");
+        map.setPaintProperty(rasterLayerId, "raster-opacity", opacity);
+      }
+    };
+
+    const syncGeoJsonLayer = async (layer: MapLayer) => {
       const endpoint =
         typeof layer.source_config.endpoint === "string" ? layer.source_config.endpoint : null;
       if (!endpoint) {
         return;
       }
 
+      const geomType =
+        typeof layer.source_config.geometry_type === "string"
+          ? layer.source_config.geometry_type
+          : "polygon";
       const sourceId = `fip-src-${layer.slug}`;
       const fillLayerId = `fip-fill-${layer.slug}`;
       const lineLayerId = `fip-line-${layer.slug}`;
+      const circleLayerId = `fip-circle-${layer.slug}`;
+      const villageSourceId = `fip-src-${layer.slug}-villages`;
+      const villageLineId = `fip-line-${layer.slug}-villages`;
+
       const isVisible = Boolean(visibleLayers[layer.slug]);
       const opacity = layerOpacities[layer.slug] ?? layer.default_opacity;
 
       if (!isVisible) {
-        if (map.getLayer(fillLayerId)) {
-          map.setLayoutProperty(fillLayerId, "visibility", "none");
-        }
-        if (map.getLayer(lineLayerId)) {
-          map.setLayoutProperty(lineLayerId, "visibility", "none");
+        for (const lid of [fillLayerId, lineLayerId, circleLayerId, villageLineId]) {
+          if (map.getLayer(lid)) {
+            map.setLayoutProperty(lid, "visibility", "none");
+          }
         }
         return;
       }
@@ -287,7 +417,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
       let fc = geojsonCacheRef.current[layer.slug];
       if (!fc) {
         try {
-          const resp = await fetch(endpoint);
+          const resp = await fetch(endpoint, { credentials: "same-origin" });
           if (!resp.ok) {
             return;
           }
@@ -305,14 +435,71 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
         return;
       }
 
-      const fillColor =
-        typeof layer.style.fillColor === "string" ? layer.style.fillColor : "#2563EB";
-      const lineColor =
-        typeof layer.style.lineColor === "string" ? layer.style.lineColor : "#1E40AF";
-
       if (!map.getSource(sourceId)) {
         map.addSource(sourceId, { type: "geojson", data: fc });
       }
+
+      if (geomType === "point") {
+        const colorExpr = buildMatchColorExpression(layer.style, "#2563EB");
+        const radius =
+          typeof layer.style.circleRadius === "number" ? layer.style.circleRadius : 4.5;
+        if (!map.getLayer(circleLayerId)) {
+          map.addLayer({
+            id: circleLayerId,
+            type: "circle",
+            source: sourceId,
+            paint: {
+              "circle-radius": radius,
+              "circle-color": colorExpr,
+              "circle-opacity": opacity,
+              "circle-stroke-width": 1.2,
+              "circle-stroke-color": "#FFFFFF",
+            },
+          });
+          bindInspectInteraction(circleLayerId, layer);
+        } else {
+          map.setLayoutProperty(circleLayerId, "visibility", "visible");
+          map.setPaintProperty(circleLayerId, "circle-opacity", opacity);
+        }
+        return;
+      }
+
+      if (geomType === "line") {
+        const colorExpr = buildMatchColorExpression(
+          layer.style,
+          typeof layer.style.lineColor === "string" ? layer.style.lineColor : "#0284C7",
+        );
+        const lineWidth = typeof layer.style.lineWidth === "number" ? layer.style.lineWidth : 1.8;
+        if (!map.getLayer(lineLayerId)) {
+          map.addLayer({
+            id: lineLayerId,
+            type: "line",
+            source: sourceId,
+            paint: {
+              "line-color": colorExpr,
+              "line-width": lineWidth,
+              "line-opacity": opacity,
+            },
+          });
+          bindInspectInteraction(lineLayerId, layer);
+        } else {
+          map.setLayoutProperty(lineLayerId, "visibility", "visible");
+          map.setPaintProperty(lineLayerId, "line-opacity", opacity);
+        }
+        return;
+      }
+
+      // Default: polygon layer (fill + crisp outline)
+      const fillColor = buildMatchColorExpression(
+        layer.style,
+        typeof layer.style.fillColor === "string" ? layer.style.fillColor : "#2563EB",
+      );
+      const lineColor =
+        typeof layer.style.lineColor === "string" ? layer.style.lineColor : "#1E40AF";
+      const baseFillOpacity =
+        typeof layer.style.fillOpacity === "number" ? layer.style.fillOpacity : 0.25;
+      const lineWidth = typeof layer.style.lineWidth === "number" ? layer.style.lineWidth : 1.5;
+
       if (!map.getLayer(fillLayerId)) {
         map.addLayer({
           id: fillLayerId,
@@ -320,30 +507,20 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
           source: sourceId,
           paint: {
             "fill-color": fillColor,
-            "fill-opacity": opacity,
+            "fill-opacity": Math.min(
+              0.85,
+              baseFillOpacity * (opacity / Math.max(layer.default_opacity, 0.1)),
+            ),
           },
         });
-        map.on("click", fillLayerId, (event) => {
-          const feature = event.features?.[0];
-          if (!feature) {
-            return;
-          }
-          setInspectedFeature({
-            layerSlug: layer.slug,
-            layerName: layer.name,
-            properties: (feature.properties ?? {}) as Record<string, unknown>,
-            lngLat: [event.lngLat.lng, event.lngLat.lat],
-          });
-        });
-        map.on("mouseenter", fillLayerId, () => {
-          map.getCanvas().style.cursor = "pointer";
-        });
-        map.on("mouseleave", fillLayerId, () => {
-          map.getCanvas().style.cursor = "";
-        });
+        bindInspectInteraction(fillLayerId, layer);
       } else {
         map.setLayoutProperty(fillLayerId, "visibility", "visible");
-        map.setPaintProperty(fillLayerId, "fill-opacity", opacity);
+        map.setPaintProperty(
+          fillLayerId,
+          "fill-opacity",
+          Math.min(0.85, baseFillOpacity * (opacity / Math.max(layer.default_opacity, 0.1))),
+        );
       }
 
       if (!map.getLayer(lineLayerId)) {
@@ -353,18 +530,73 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
           source: sourceId,
           paint: {
             "line-color": lineColor,
-            "line-width": 1.5,
-            "line-opacity": Math.min(1, opacity + 0.25),
+            "line-width": lineWidth,
+            "line-opacity": Math.min(1, opacity),
           },
         });
       } else {
         map.setLayoutProperty(lineLayerId, "visibility", "visible");
-        map.setPaintProperty(lineLayerId, "line-opacity", Math.min(1, opacity + 0.25));
+        map.setPaintProperty(lineLayerId, "line-opacity", Math.min(1, opacity));
+      }
+
+      // Optional village inner borders for admin boundaries layer at zoom >= 10.5
+      const villageEndpoint =
+        typeof layer.source_config.village_endpoint === "string"
+          ? layer.source_config.village_endpoint
+          : null;
+      if (villageEndpoint) {
+        const villageCacheKey = `${layer.slug}__villages`;
+        let vfc = geojsonCacheRef.current[villageCacheKey];
+        if (!vfc) {
+          try {
+            const vResp = await fetch(villageEndpoint, { credentials: "same-origin" });
+            if (vResp.ok) {
+              vfc = (await vResp.json()) as GeoJsonPayload;
+              if (!cancelled) {
+                geojsonCacheRef.current[villageCacheKey] = vfc;
+              }
+            }
+          } catch {
+            // Optional enhancement; ignore transient fetch failure.
+          }
+        }
+        if (vfc && !cancelled && mapRef.current && styleReadyRef.current) {
+          if (!map.getSource(villageSourceId)) {
+            map.addSource(villageSourceId, { type: "geojson", data: vfc });
+          }
+          if (!map.getLayer(villageLineId)) {
+            map.addLayer(
+              {
+                id: villageLineId,
+                type: "line",
+                source: villageSourceId,
+                minzoom: 10.5,
+                paint: {
+                  "line-color": "#64748B",
+                  "line-width": 0.75,
+                  "line-dasharray": [2, 2],
+                  "line-opacity": Math.min(0.85, opacity),
+                },
+              },
+              lineLayerId,
+            );
+          } else {
+            map.setLayoutProperty(villageLineId, "visibility", "visible");
+            map.setPaintProperty(villageLineId, "line-opacity", Math.min(0.85, opacity));
+          }
+        }
       }
     };
 
     for (const layer of layers) {
-      void syncGeoJsonLayer(layer);
+      if (layer.status !== "available" && layer.status !== "stale") {
+        continue;
+      }
+      if (layer.layer_type === "raster_tiles") {
+        syncRasterLayer(layer);
+      } else if (layer.layer_type === "geojson") {
+        void syncGeoJsonLayer(layer);
+      }
     }
 
     return () => {

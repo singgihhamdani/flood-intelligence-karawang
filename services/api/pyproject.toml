@@ -5,6 +5,7 @@ description = "Flood Intelligence Platform — FastAPI backend, geoprocessing & 
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.14.1,<2.0",
+    "argon2-cffi>=23.1.0,<26.0",
     "fastapi>=0.115.8,<1.0",
     "geoalchemy2>=0.17.1,<1.0",
     "geopandas>=1.0.1,<2.0",

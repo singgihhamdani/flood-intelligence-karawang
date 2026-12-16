@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
 
+from fastapi import Request
 from sqlalchemy import MetaData, create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.types import UserDefinedType
 
 # Constraint naming conventions for stable Alembic autogeneration (DATABASE_DESIGN.md §6)
 NAMING_CONVENTION: dict[str, str] = {
@@ -19,6 +23,20 @@ NAMING_CONVENTION: dict[str, str] = {
 }
 
 REQUIRED_EXTENSIONS: tuple[str, ...] = ("postgis", "citext", "pg_trgm")
+
+
+class CitextType(UserDefinedType[str]):
+    """PostgreSQL case-insensitive text (`citext`) column type."""
+
+    cache_ok = True
+
+    def get_col_spec(self, **_kw: Any) -> str:
+        return "CITEXT"
+
+
+def utc_now() -> datetime:
+    """Return current timezone-aware UTC timestamp (ADR-013)."""
+    return datetime.now(UTC)
 
 
 class Base(DeclarativeBase):
@@ -61,6 +79,12 @@ def get_db_session(session_factory: sessionmaker[Session]) -> Generator[Session,
         yield session
     finally:
         session.close()
+
+
+def get_db(request: Request) -> Generator[Session, None, None]:
+    """FastAPI dependency yielding a synchronous SQLAlchemy Session from app state."""
+    session_factory: sessionmaker[Session] = request.app.state.session_factory
+    yield from get_db_session(session_factory)
 
 
 def check_database_readiness(engine: Engine) -> DatabaseHealth:

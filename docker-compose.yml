@@ -63,6 +63,7 @@ services:
     volumes:
       - ./services/api:/app
       - ./config:/config:ro
+      - ./data/inbox:/data/inbox:ro
       - storage_data:/data/storage
     depends_on:
       db:

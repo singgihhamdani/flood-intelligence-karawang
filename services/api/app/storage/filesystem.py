@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path, PurePosixPath
 
 from app.storage.base import StorageHealth
@@ -57,6 +58,13 @@ class FilesystemStorageBackend:
         target = self._safe_key_path(relative_key)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
+        rel_posix = target.relative_to(self._root).as_posix()
+        return f"file:///{rel_posix}"
+
+    def put_file(self, relative_key: str, source_path: Path) -> str:
+        target = self._safe_key_path(relative_key)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source_path, target)
         rel_posix = target.relative_to(self._root).as_posix()
         return f"file:///{rel_posix}"
 

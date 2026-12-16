@@ -28,6 +28,10 @@ class StorageBackend(Protocol):
         """Write bytes to a relative storage key and return its canonical storage URI."""
         ...
 
+    def put_file(self, relative_key: str, source_path: Path) -> str:
+        """Copy a local file into storage under relative_key and return its storage URI."""
+        ...
+
     def resolve_local_path(self, storage_uri: str) -> Path:
         """Resolve a storage URI to a safe local filesystem path."""
         ...

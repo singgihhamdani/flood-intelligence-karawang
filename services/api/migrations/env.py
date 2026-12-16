@@ -9,6 +9,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 from sqlalchemy.schema import SchemaItem
 
+from app.core import models_registry as _models_registry  # noqa: F401
 from app.core.database import Base
 
 config = context.config

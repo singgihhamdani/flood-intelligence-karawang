@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
-import { Compass, Database, MapPin, Search, X } from "lucide-react";
+import { Compass, Loader2, MapPin, Search, X } from "lucide-react";
 
 import { ALL_NAV_ITEMS } from "@/components/layout/nav-config";
-import { useCurrentRegion } from "@/lib/api/queries";
+import { useAreaSearch, useCurrentRegion } from "@/lib/api/queries";
+import type { AreaSummary } from "@/lib/api/types";
 import { useMapStore, type CameraPresetId } from "@/stores/map-store";
 
 interface AreaCommandPaletteProps {
@@ -22,10 +23,26 @@ interface QuickExtentItem {
   bbox: [number, number, number, number];
 }
 
+const LEVEL_LABELS: Record<string, string> = {
+  regency: "Kabupaten",
+  district: "Kecamatan",
+  village: "Desa/Kelurahan",
+};
+
 export function AreaCommandPalette({ open, onOpenChange }: AreaCommandPaletteProps) {
   const router = useRouter();
   const { data: region } = useCurrentRegion();
   const requestView = useMapStore((s) => s.requestView);
+
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 180);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  const { data: matchedAreas = [], isFetching: areasLoading } = useAreaSearch(debouncedQuery);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -57,14 +74,16 @@ export function AreaCommandPalette({ open, onOpenChange }: AreaCommandPalettePro
       label: "Kabupaten Karawang (wilayah administratif)",
       subtitle: region?.default_view.is_approximate
         ? "Bbox perkiraan sementara · EPSG:32748"
-        : "Batas resmi / terimpor",
+        : "Batas administratif terimpor (PD-01, non-resmi prototype)",
       preset: "karawang",
       bbox: karawangBbox,
     },
     {
       id: "extent-citarum",
       label: "Seluruh DAS Citarum & DAS lokal",
-      subtitle: "Cakupan hidrologis hulu Bandung hingga muara Karawang (perkiraan)",
+      subtitle: region?.hydro_view.is_approximate
+        ? "Cakupan hidrologis hulu Bandung hingga muara Karawang (perkiraan)"
+        : "10 Sub-DAS HydroBASINS L8 terimpor (hulu–waduk–hilir–lokal)",
       preset: "citarum",
       bbox: hydroBbox,
     },
@@ -85,12 +104,23 @@ export function AreaCommandPalette({ open, onOpenChange }: AreaCommandPalettePro
   ];
 
   const handleSelectNav = (href: string) => {
+    setQuery("");
     onOpenChange(false);
     router.push(href);
   };
 
   const handleSelectExtent = (item: QuickExtentItem) => {
     requestView({ bbox: item.bbox, label: item.label }, item.preset);
+    setQuery("");
+    onOpenChange(false);
+    router.push("/map");
+  };
+
+  const handleSelectArea = (area: AreaSummary) => {
+    if (area.bbox) {
+      requestView({ bbox: area.bbox, label: area.name }, "karawang");
+    }
+    setQuery("");
     onOpenChange(false);
     router.push("/map");
   };
@@ -107,12 +137,21 @@ export function AreaCommandPalette({ open, onOpenChange }: AreaCommandPalettePro
         className="w-full max-w-lg overflow-hidden rounded-lg border border-border bg-background shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <Command label="Pencarian cepat" className="flex flex-col">
+        <Command label="Pencarian cepat" shouldFilter={true} className="flex flex-col">
           <div className="flex items-center border-b border-border px-3">
-            <Search className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            {areasLoading ? (
+              <Loader2
+                className="mr-2 h-4 w-4 shrink-0 animate-spin text-primary"
+                aria-hidden="true"
+              />
+            ) : (
+              <Search className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            )}
             <Command.Input
               autoFocus
-              placeholder="Cari halaman, fokus peta, atau wilayah..."
+              value={query}
+              onValueChange={setQuery}
+              placeholder="Cari kecamatan, desa (mis. Telukjambe, Karangligar), atau halaman..."
               className="flex h-11 w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
             />
             <button
@@ -125,10 +164,44 @@ export function AreaCommandPalette({ open, onOpenChange }: AreaCommandPalettePro
             </button>
           </div>
 
-          <Command.List className="max-h-80 overflow-y-auto p-2">
+          <Command.List className="thin-scrollbar max-h-80 overflow-y-auto p-2">
             <Command.Empty className="py-6 text-center text-xs text-muted-foreground">
-              Tidak ada hasil cocok.
+              {areasLoading ? "Mencari wilayah di PostGIS..." : "Tidak ada hasil cocok."}
             </Command.Empty>
+
+            {matchedAreas.length > 0 && (
+              <Command.Group
+                heading="Kecamatan & Desa Kabupaten Karawang"
+                className="mb-2 border-b border-border px-1 pb-2 text-[11px] font-medium text-muted-foreground"
+              >
+                {matchedAreas.map((area) => (
+                  <Command.Item
+                    key={area.id}
+                    value={`${area.name} ${area.parent_name ?? ""} ${area.code} ${query}`}
+                    onSelect={() => handleSelectArea(area)}
+                    className="mt-0.5 flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-xs text-foreground aria-selected:bg-accent aria-selected:text-accent-foreground"
+                  >
+                    <div className="flex min-w-0 items-start gap-2">
+                      <MapPin
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary"
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <div className="truncate font-medium">{area.name}</div>
+                        <div className="truncate text-[11px] text-muted-foreground">
+                          {LEVEL_LABELS[area.level] ?? area.level}
+                          {area.parent_name ? ` · ${area.parent_name}` : ""}
+                          {area.area_km2 !== null ? ` · ${area.area_km2.toFixed(1)} km²` : ""}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                      {area.code}
+                    </span>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
 
             <Command.Group
               heading="Fokus Peta & Cakupan Wilayah"
@@ -182,23 +255,12 @@ export function AreaCommandPalette({ open, onOpenChange }: AreaCommandPalettePro
                 );
               })}
             </Command.Group>
-
-            <div className="mt-2 flex items-start gap-2 rounded-md border border-border bg-surface p-2.5 text-[11px] text-muted-foreground">
-              <Database className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
-              <div>
-                <span className="font-medium text-foreground">
-                  Pencarian kecamatan &amp; desa belum aktif (P1):
-                </span>{" "}
-                indeks 30 kecamatan &amp; 309 desa/kelurahan akan terhubung otomatis setelah impor
-                PD-01 ke PostGIS pada tahap P2.
-              </div>
-            </div>
           </Command.List>
 
           <div className="flex items-center justify-between border-t border-border bg-surface px-3 py-1.5 text-[10px] text-muted-foreground">
             <span className="inline-flex items-center gap-1">
               <MapPin className="h-3 w-3" aria-hidden="true" />
-              Wilayah aktif: {region?.name ?? "Kabupaten Karawang"}
+              Ketik min. 2 huruf untuk mencari 30 kecamatan &amp; 309 desa Karawang
             </span>
             <span>ESC untuk menutup</span>
           </div>

@@ -21,12 +21,14 @@ export function MapLegendOverlay({ layers, region }: MapLegendOverlayProps) {
     return (
       <div className="pointer-events-auto inline-flex items-center gap-2 rounded-md border border-border/90 bg-background/90 px-2.5 py-1 text-[11px] text-muted-foreground shadow-xs backdrop-blur-sm">
         {region?.default_view.is_approximate !== false && (
-          <span className="inline-flex items-center gap-1.5 text-foreground">
-            <span className="inline-block h-2 w-3.5 shrink-0 rounded-xs border border-dashed border-primary bg-primary/10" />
-            <span>Bbox perkiraan Karawang</span>
-          </span>
+          <>
+            <span className="inline-flex items-center gap-1.5 text-foreground">
+              <span className="inline-block h-2 w-3.5 shrink-0 rounded-xs border border-dashed border-primary bg-primary/10" />
+              <span>Bbox perkiraan Karawang</span>
+            </span>
+            <span aria-hidden="true">·</span>
+          </>
         )}
-        <span aria-hidden="true">·</span>
         <span>Belum ada layer aktif</span>
       </div>
     );

@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     storage_local_root: Path = Path("/data/storage")
 
     allow_demo_data: bool = False
+    require_auth_for_internal_reads: bool = False
     session_ttl_hours: int = Field(default=12, ge=1, le=720)
     session_cookie_secure: bool = False
 
@@ -85,6 +86,10 @@ class Settings(BaseSettings):
                 raise ValueError("ALLOW_DEMO_DATA must be false in production (ADR-010)")
             if not self.session_cookie_secure:
                 raise ValueError("SESSION_COOKIE_SECURE must be true in production (ADR-004)")
+            if not self.require_auth_for_internal_reads:
+                raise ValueError(
+                    "REQUIRE_AUTH_FOR_INTERNAL_READS must be true in production (ARCHITECTURE §6.4)"
+                )
         return self
 
 

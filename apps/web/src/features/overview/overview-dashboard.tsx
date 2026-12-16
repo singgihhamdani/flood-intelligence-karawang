@@ -25,7 +25,7 @@ export function OverviewDashboard() {
         description="Ringkasan status data, titik rawan genangan, paparan permukiman, dan konteks curah hujan DAS Citarum."
         badges={
           <>
-            <Badge variant="default">Prototype P1</Badge>
+            <Badge variant="default">Prototype P2</Badge>
             <Badge variant="outline" className="tabular-nums">
               EPSG:{data?.region.metric_epsg ?? 32748} · WIB
             </Badge>

@@ -61,6 +61,7 @@ Prasyarat: Docker Desktop (WSL2), Node.js 22 LTS + `pnpm`, Python 3.12 + `uv`. P
 
 - [PROTOTYPE_PLAN.md](PROTOTYPE_PLAN.md) — Rencana irisan vertikal prototype (P0–P5)
 - [docs/product-knowledge/PRODUCT_KNOWLEDGE_PEMDA.md](docs/product-knowledge/PRODUCT_KNOWLEDGE_PEMDA.md) — Materi Product Knowledge penawaran Pemda (beserta versi cetak [HTML](docs/product-knowledge/PRODUCT_KNOWLEDGE_PEMDA.html) & PDF)
+- [docs/product-knowledge/PERMINTAAN_DATA_PEMDA.md](docs/product-knowledge/PERMINTAAN_DATA_PEMDA.md) — Daftar permintaan data resmi & templat serah terima menuju production-ready Pemda
 - [docs/demo/README.md](docs/demo/README.md) — Panduan demo 9 langkah untuk audiens internal & BPBD/instansi
 - [docs/demo/LEMBAR_KETERBATASAN_PROTOTYPE.md](docs/demo/LEMBAR_KETERBATASAN_PROTOTYPE.md) — Lembar keterbatasan non-teknis 1 halaman (siap cetak A4)
 - [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) — Rencana lengkap menuju MVP & Phase 5 lanjutan

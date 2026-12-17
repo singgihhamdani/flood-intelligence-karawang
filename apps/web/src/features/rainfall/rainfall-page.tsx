@@ -63,6 +63,7 @@ export function RainfallPageClient() {
     selectedZoneId ?? defaultSubbasin?.zone_id ?? zonesData?.districts[0]?.zone_id ?? null;
 
   const useCustomRange = Boolean(customStart && customEnd && customStart <= customEnd);
+  const invalidCustomRange = Boolean(customStart && customEnd && customStart > customEnd);
 
   const {
     data: tsData,
@@ -142,6 +143,13 @@ export function RainfallPageClient() {
           title="Gagal memuat data curah hujan"
           onRetry={() => void refetchZones()}
         />
+      ) : (zonesData?.subbasins.length ?? 0) === 0 && (zonesData?.districts.length ?? 0) === 0 ? (
+        <DataStateBoundary
+          state="unavailable"
+          title="Data curah hujan belum tersedia"
+          description="Belum ada observasi zonal CHIRPS yang diimpor ke database platform."
+          requiredData="Hasil Notebook N3 (CHIRPS harian per sub-DAS & kecamatan, PD-05) melalui CLI import-rainfall."
+        />
       ) : (
         <div className="grid gap-4 lg:grid-cols-12">
           {/* Left Zone Picker */}
@@ -151,8 +159,9 @@ export function RainfallPageClient() {
               <div className="mt-2 grid grid-cols-2 gap-1 rounded-md bg-surface p-1">
                 <button
                   type="button"
+                  aria-pressed={zoneKind === "hydrological_unit"}
                   onClick={() => handleZoneKindSwitch("hydrological_unit")}
-                  className={`rounded px-2 py-1 text-xs font-medium transition-colors ${
+                  className={`rounded px-2 py-1 text-xs font-medium tabular-nums transition-colors ${
                     zoneKind === "hydrological_unit"
                       ? "bg-background text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -162,8 +171,9 @@ export function RainfallPageClient() {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={zoneKind === "administrative_area"}
                   onClick={() => handleZoneKindSwitch("administrative_area")}
-                  className={`rounded px-2 py-1 text-xs font-medium transition-colors ${
+                  className={`rounded px-2 py-1 text-xs font-medium tabular-nums transition-colors ${
                     zoneKind === "administrative_area"
                       ? "bg-background text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -182,6 +192,7 @@ export function RainfallPageClient() {
                   <button
                     key={z.zone_id}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => setSelectedZoneId(z.zone_id)}
                     className={`w-full rounded-md border p-2.5 text-left transition-colors ${
                       selected
@@ -230,8 +241,8 @@ export function RainfallPageClient() {
                       {tsData?.zone_name ?? "Memuat seri waktu..."}
                     </CardTitle>
                     <CardDescription>
-                      {tsData?.role_label ?? ""} · Rata-rata zonal harian (UTC) dengan jendela
-                      kalender 3, 7, dan 30 hari.
+                      {tsData?.role_label ? `${tsData.role_label} · ` : ""}Rata-rata zonal harian
+                      (UTC) dengan jendela kalender 3, 7, dan 30 hari.
                     </CardDescription>
                   </div>
                   <DataOriginBadge origin="satellite_estimate" />
@@ -245,6 +256,7 @@ export function RainfallPageClient() {
                         key={p.days}
                         type="button"
                         size="sm"
+                        aria-pressed={!useCustomRange && windowDays === p.days}
                         variant={!useCustomRange && windowDays === p.days ? "default" : "outline"}
                         className="h-7 px-2.5 text-[11px]"
                         onClick={() => {
@@ -276,6 +288,12 @@ export function RainfallPageClient() {
                     />
                   </div>
                 </div>
+
+                {invalidCustomRange && (
+                  <p role="alert" className="mt-1.5 text-[11px] text-danger">
+                    Tanggal mulai harus lebih awal atau sama dengan tanggal selesai.
+                  </p>
+                )}
 
                 {/* Rolling Line Toggles */}
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px]">
@@ -383,7 +401,7 @@ export function RainfallPageClient() {
                     <Layers className="h-4 w-4 text-primary" aria-hidden="true" />
                     Perbandingan Hulu vs Zona Waduk vs Hilir vs DAS Lokal
                   </CardTitle>
-                  <CardDescription>
+                  <CardDescription className="tabular-nums">
                     Ringkasan akumulasi periode {compareData.start_date} s.d. {compareData.end_date}{" "}
                     (UTC) untuk konteks hidrologis lintas sub-DAS.
                   </CardDescription>

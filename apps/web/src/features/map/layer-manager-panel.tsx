@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronRight, Info, Layers, PanelLeftClose } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronRight, Info, Layers, PanelLeftClose } from "lucide-react";
 
 import { DataStateBoundary } from "@/components/feedback/data-state-boundary";
 import { StatusBadge } from "@/components/feedback/status-badge";
@@ -36,6 +36,7 @@ export function LayerManagerPanel({
 
   const visibleLayers = useMapStore((s) => s.visibleLayers);
   const layerOpacities = useMapStore((s) => s.layerOpacities);
+  const layerLoadErrors = useMapStore((s) => s.layerLoadErrors);
   const selectedLayerSlug = useMapStore((s) => s.selectedLayerSlug);
   const toggleLayer = useMapStore((s) => s.toggleLayer);
   const setLayerOpacity = useMapStore((s) => s.setLayerOpacity);
@@ -93,6 +94,14 @@ export function LayerManagerPanel({
               state="error"
               title="Gagal memuat /api/v1/layers"
               onRetry={onRetry}
+            />
+          </div>
+        ) : groups.length === 0 ? (
+          <div className="p-3">
+            <DataStateBoundary
+              state="empty"
+              title="Belum ada grup layer terdaftar"
+              description="Jalankan impor data katalog untuk menampilkan layer peta Karawang."
             />
           </div>
         ) : (
@@ -249,6 +258,19 @@ export function LayerManagerPanel({
                                 <span className="w-7 text-right text-[10px] text-muted-foreground tabular-nums">
                                   {Math.round(opacity * 100)}%
                                 </span>
+                              </div>
+                            )}
+
+                            {layerLoadErrors[layer.slug] && isVisible && (
+                              <div
+                                role="alert"
+                                className="mt-1 flex items-start gap-1 pl-5 text-[10px] leading-tight text-danger"
+                              >
+                                <AlertCircle
+                                  className="mt-0.5 h-3 w-3 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span>{layerLoadErrors[layer.slug]}</span>
                               </div>
                             )}
                           </div>

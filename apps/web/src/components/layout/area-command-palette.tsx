@@ -6,6 +6,11 @@ import { Command } from "cmdk";
 import { Compass, Loader2, MapPin, Search, X } from "lucide-react";
 
 import { ALL_NAV_ITEMS } from "@/components/layout/nav-config";
+import {
+  CAMERA_FOCUS_PRESETS,
+  DEFAULT_CITARUM_BBOX,
+  DEFAULT_KARAWANG_BBOX,
+} from "@/features/map/terrain-3d";
 import { useAreaSearch, useCurrentRegion } from "@/lib/api/queries";
 import type { AreaSummary } from "@/lib/api/types";
 import { useMapStore, type CameraPresetId } from "@/stores/map-store";
@@ -61,47 +66,42 @@ export function AreaCommandPalette({ open, onOpenChange }: AreaCommandPalettePro
     return null;
   }
 
-  const karawangBbox: [number, number, number, number] = region?.default_view.bbox ?? [
-    107.08, -6.6, 107.65, -5.93,
-  ];
-  const hydroBbox: [number, number, number, number] = region?.hydro_view.bbox ?? [
-    106.95, -7.25, 107.95, -5.85,
-  ];
+  const karawangBbox: [number, number, number, number] =
+    region?.default_view.bbox ?? DEFAULT_KARAWANG_BBOX;
+  const hydroBbox: [number, number, number, number] =
+    region?.hydro_view.bbox ?? DEFAULT_CITARUM_BBOX;
 
-  const quickExtents: QuickExtentItem[] = [
-    {
-      id: "extent-karawang",
-      label: "Kabupaten Karawang (wilayah administratif)",
-      subtitle: region?.default_view.is_approximate
-        ? "Bbox perkiraan sementara · EPSG:32748"
-        : "Batas administratif terimpor (PD-01, non-resmi prototype)",
-      preset: "karawang",
-      bbox: karawangBbox,
-    },
-    {
-      id: "extent-citarum",
-      label: "Seluruh DAS Citarum & DAS lokal",
-      subtitle: region?.hydro_view.is_approximate
-        ? "Cakupan hidrologis hulu Bandung hingga muara Karawang (perkiraan)"
-        : "10 Sub-DAS HydroBASINS L8 terimpor (hulu–waduk–hilir–lokal)",
-      preset: "citarum",
-      bbox: hydroBbox,
-    },
-    {
-      id: "extent-north-coast",
-      label: "Pesisir Utara Karawang (Muara Citarum – Cilamaya)",
-      subtitle: "Fokus dataran rendah pesisir & area tambak",
-      preset: "karawang",
-      bbox: [107.08, -6.22, 107.62, -5.92],
-    },
-    {
-      id: "extent-citarum-corridor",
-      label: "Koridor Citarum Hilir & Cibeet (Telukjambe – Karawang Barat)",
-      subtitle: "Fokus koridor pertemuan Citarum–Cibeet",
-      preset: "karawang",
-      bbox: [107.18, -6.45, 107.42, -6.2],
-    },
-  ];
+  const quickExtents: QuickExtentItem[] = CAMERA_FOCUS_PRESETS.map((preset) => {
+    if (preset.usesRegionBbox === "default") {
+      return {
+        id: `extent-${preset.id}`,
+        label: preset.label,
+        subtitle: region?.default_view.is_approximate
+          ? "Bbox perkiraan sementara · EPSG:32748"
+          : "Batas administratif terimpor (PD-01, non-resmi prototype)",
+        preset: preset.id,
+        bbox: karawangBbox,
+      };
+    }
+    if (preset.usesRegionBbox === "hydro") {
+      return {
+        id: `extent-${preset.id}`,
+        label: preset.label,
+        subtitle: region?.hydro_view.is_approximate
+          ? "Cakupan hidrologis hulu Bandung hingga muara Karawang (perkiraan)"
+          : "10 Sub-DAS HydroBASINS L8 terimpor (hulu–waduk–hilir–lokal)",
+        preset: preset.id,
+        bbox: hydroBbox,
+      };
+    }
+    return {
+      id: `extent-${preset.id}`,
+      label: preset.label,
+      subtitle: preset.description,
+      preset: preset.id,
+      bbox: preset.bbox,
+    };
+  });
 
   const handleSelectNav = (href: string) => {
     setQuery("");
@@ -188,7 +188,7 @@ export function AreaCommandPalette({ open, onOpenChange }: AreaCommandPalettePro
                       />
                       <div className="min-w-0">
                         <div className="truncate font-medium">{area.name}</div>
-                        <div className="truncate text-[11px] text-muted-foreground">
+                        <div className="truncate text-[11px] text-muted-foreground tabular-nums">
                           {LEVEL_LABELS[area.level] ?? area.level}
                           {area.parent_name ? ` · ${area.parent_name}` : ""}
                           {area.area_km2 !== null ? ` · ${area.area_km2.toFixed(1)} km²` : ""}

@@ -660,7 +660,9 @@ def list_hotspots(
         clauses.append("h.land_context = :land_context")
         params["land_context"] = land_context
 
-    if evidence_class:
+    if evidence_class == "at_least_satellite":
+        clauses.append("h.evidence_class IN ('confirmed', 'reported', 'satellite_indicated')")
+    elif evidence_class:
         clauses.append("h.evidence_class = :evidence_class")
         params["evidence_class"] = evidence_class
 

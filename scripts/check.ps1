@@ -12,11 +12,16 @@
 
 .PARAMETER SkipBuild
     Skip `pnpm build` for faster inner-loop checks.
+
+.PARAMETER WithE2E
+    Also run Playwright smoke tests against a live local server
+    (requires Docker stack + Next.js listening on http://127.0.0.1:3000 or PLAYWRIGHT_BASE_URL).
 #>
 [CmdletBinding()]
 param(
     [switch]$WithIntegration,
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$WithE2E
 )
 
 Set-StrictMode -Version Latest
@@ -145,6 +150,11 @@ try {
     if (-not $SkipBuild) {
         Invoke-Step -Title "Web: next build" -WorkingDirectory $WebDir -Command {
             pnpm build
+        }
+    }
+    if ($WithE2E) {
+        Invoke-Step -Title "Web: Playwright E2E smoke test" -WorkingDirectory $WebDir -Command {
+            pnpm test:e2e
         }
     }
 

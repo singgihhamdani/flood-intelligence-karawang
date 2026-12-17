@@ -26,13 +26,14 @@ export function OverviewDashboard() {
         description="Ringkasan status data, titik rawan genangan, paparan permukiman, dan konteks curah hujan DAS Citarum."
         badges={
           <>
-            <Badge variant="default">Prototype P4</Badge>
+            <Badge variant="default">Prototype P5</Badge>
             <Badge variant="outline" className="tabular-nums">
               EPSG:{data?.region.metric_epsg ?? 32748} · WIB
             </Badge>
             {data && (
               <StatusBadge
                 status={data.freshness.status}
+                className="tabular-nums"
                 labelOverride={`${data.freshness.available_datasets}/${data.freshness.total_planned_datasets} dataset terimpor`}
               />
             )}
@@ -164,6 +165,8 @@ export function OverviewDashboard() {
                                   >
                                     <Link
                                       href={`/map?bbox=${v.bbox.join(",")}&mode=3d&layers=karawang-admin-boundaries,karawang-inundation-hotspots,karawang-buildings-openbuildings`}
+                                      aria-label={`Lihat Desa ${v.village_name} di Peta 3D`}
+                                      title={`Terbang ke Desa ${v.village_name} di Peta 3D`}
                                     >
                                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                                     </Link>
@@ -177,7 +180,7 @@ export function OverviewDashboard() {
                     </div>
                     <div className="flex justify-end">
                       <Button asChild variant="outline" size="sm" className="h-7 text-xs">
-                        <Link href="/hotspots">
+                        <Link href="/hotspots?tab=ranking">
                           Lihat seluruh peringkat desa
                           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                         </Link>

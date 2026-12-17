@@ -69,6 +69,7 @@ export function MapExplorer() {
     if (want3d) {
       set3dMode(true);
     }
+    const effective3d = useMapStore.getState().is3dMode;
 
     if (bboxParam) {
       const nums = bboxParam.split(",").map(Number);
@@ -79,8 +80,8 @@ export function MapExplorer() {
         const padLat = Math.max(0.004, (maxLat - minLat) * 0.35);
         requestView({
           bbox: [minLon - padLon, minLat - padLat, maxLon + padLon, maxLat + padLat],
-          pitch: want3d ? 54 : 0,
-          bearing: want3d ? -18 : 0,
+          pitch: effective3d ? 54 : 0,
+          bearing: effective3d ? -18 : 0,
           label: "Fokus wilayah terpilih",
         });
       }

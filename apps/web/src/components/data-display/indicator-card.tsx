@@ -73,7 +73,7 @@ export function IndicatorCard({
           {period && (
             <div className="flex justify-between gap-2">
               <dt>Periode</dt>
-              <dd className="truncate font-medium text-foreground">{period}</dd>
+              <dd className="truncate font-medium text-foreground tabular-nums">{period}</dd>
             </div>
           )}
           {source && (

@@ -98,4 +98,42 @@ describe("useMapStore", () => {
     });
     expect(useMapStore.getState().rightPanelTab).toBe("inspector");
   });
+
+  it("falls back to 2D on weak WebGL and respects explicit user override", () => {
+    useMapStore.getState().set3dMode(true);
+    expect(useMapStore.getState().is3dMode).toBe(true);
+
+    useMapStore.getState().setWebgl3dFallback({
+      supported: true,
+      reason: "SwiftShader terdeteksi",
+    });
+    expect(useMapStore.getState().is3dMode).toBe(false);
+    expect(useMapStore.getState().webgl3dFallbackReason).toBe("SwiftShader terdeteksi");
+
+    // Non-user deep-link request stays in 2D while fallback is active without override.
+    useMapStore.getState().set3dMode(true);
+    expect(useMapStore.getState().is3dMode).toBe(false);
+
+    // Explicit user override enables 3D and hides banner.
+    useMapStore.getState().allowWebgl3dOverride();
+    expect(useMapStore.getState().is3dMode).toBe(true);
+    expect(useMapStore.getState().webgl3dOverride).toBe(true);
+    expect(useMapStore.getState().webgl3dBannerDismissed).toBe(true);
+
+    // Unsupported WebGL blocks 3D completely.
+    useMapStore.getState().setWebgl3dFallback({
+      supported: false,
+      reason: "Tidak ada WebGL",
+      forceTo2d: true,
+    });
+    useMapStore.getState().allowWebgl3dOverride();
+    expect(useMapStore.getState().is3dMode).toBe(false);
+  });
+
+  it("tracks and clears per-layer load errors", () => {
+    useMapStore.getState().setLayerLoadError("rivers", "HTTP 500");
+    expect(useMapStore.getState().layerLoadErrors["rivers"]).toBe("HTTP 500");
+    useMapStore.getState().setLayerLoadError("rivers", null);
+    expect(useMapStore.getState().layerLoadErrors["rivers"]).toBeUndefined();
+  });
 });

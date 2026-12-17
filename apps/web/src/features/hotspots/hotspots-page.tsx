@@ -46,7 +46,16 @@ const LAND_LABEL_SHORT: Record<string, string> = {
 type ActiveTab = "hotspots" | "ranking" | "events";
 
 export function HotspotsPageClient() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("hotspots");
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    if (typeof window === "undefined") {
+      return "hotspots";
+    }
+    const raw = new URLSearchParams(window.location.search).get("tab");
+    if (raw === "ranking" || raw === "events") {
+      return raw;
+    }
+    return "hotspots";
+  });
   const [selectedHotspotId, setSelectedHotspotId] = useState<string | null>(() => {
     if (typeof window === "undefined") {
       return null;
@@ -126,7 +135,12 @@ export function HotspotsPageClient() {
     limit: 60,
   });
 
-  const { data: eventsRes, isLoading: eventsLoading, refetch: refetchEvents } = useFloodEvents();
+  const {
+    data: eventsRes,
+    isLoading: eventsLoading,
+    isError: eventsError,
+    refetch: refetchEvents,
+  } = useFloodEvents();
   const createEventMutation = useCreateFloodEvent();
 
   const canManageEvents = Boolean(user?.permissions.includes("manage_events"));
@@ -235,7 +249,7 @@ export function HotspotsPageClient() {
               <div className="mt-1 text-xl font-semibold text-foreground tabular-nums">
                 {formatNumberId(summary.by_evidence_class.confirmed ?? 0, 0)}
               </div>
-              <div className="mt-0.5 text-[11px] text-muted-foreground">
+              <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
                 Terindikasi satelit:{" "}
                 {formatNumberId(summary.by_evidence_class.satellite_indicated ?? 0, 0)}
               </div>
@@ -331,6 +345,7 @@ export function HotspotsPageClient() {
               />
               <input
                 type="text"
+                aria-label="Cari kode titik rawan, desa, atau kecamatan"
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
@@ -368,6 +383,7 @@ export function HotspotsPageClient() {
               className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
             >
               <option value="">Semua Kelas Bukti</option>
+              <option value="at_least_satellite">≥ Terindikasi Satelit (E1/E2)</option>
               <option value="confirmed">Terkonfirmasi (E1+E2)</option>
               <option value="satellite_indicated">Terindikasi Satelit (E1)</option>
               <option value="reported">Dilaporkan (E2)</option>
@@ -486,6 +502,7 @@ export function HotspotsPageClient() {
                         <button
                           key={hs.id}
                           type="button"
+                          aria-pressed={isSelected}
                           onClick={() => setSelectedHotspotId(hs.id)}
                           className={`w-full rounded-lg border p-3 text-left transition-colors ${
                             isSelected
@@ -536,7 +553,10 @@ export function HotspotsPageClient() {
 
             <div className="lg:col-span-7">
               <div className="sticky top-4">
-                <HotspotDetailPanel hotspotId={effectiveSelectedHotspotId} />
+                <HotspotDetailPanel
+                  key={effectiveSelectedHotspotId ?? "empty"}
+                  hotspotId={effectiveSelectedHotspotId}
+                />
               </div>
             </div>
           </div>
@@ -678,6 +698,7 @@ export function HotspotsPageClient() {
                             <Button asChild size="sm" variant="ghost" className="h-7 px-2 text-xs">
                               <Link
                                 href={`/map?bbox=${v.bbox.join(",")}&mode=3d&layers=karawang-admin-boundaries,karawang-inundation-hotspots,karawang-buildings-openbuildings`}
+                                aria-label={`Terbang ke Desa ${v.village_name} di Peta 3D`}
                               >
                                 Terbang
                                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -740,10 +761,14 @@ export function HotspotsPageClient() {
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <div className="sm:col-span-2">
-                      <label className="mb-1 block text-[11px] text-muted-foreground">
+                      <label
+                        htmlFor="ev-title"
+                        className="mb-1 block text-[11px] text-muted-foreground"
+                      >
                         Judul Kejadian *
                       </label>
                       <input
+                        id="ev-title"
                         type="text"
                         required
                         minLength={3}
@@ -754,10 +779,14 @@ export function HotspotsPageClient() {
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] text-muted-foreground">
+                      <label
+                        htmlFor="ev-date"
+                        className="mb-1 block text-[11px] text-muted-foreground"
+                      >
                         Tanggal Kejadian *
                       </label>
                       <input
+                        id="ev-date"
                         type="date"
                         required
                         value={evDate}
@@ -767,10 +796,14 @@ export function HotspotsPageClient() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[11px] text-muted-foreground">
+                      <label
+                        htmlFor="ev-precision"
+                        className="mb-1 block text-[11px] text-muted-foreground"
+                      >
                         Presisi Lokasi *
                       </label>
                       <select
+                        id="ev-precision"
                         value={evPrecision}
                         onChange={(e) =>
                           setEvPrecision(
@@ -797,10 +830,14 @@ export function HotspotsPageClient() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[11px] text-muted-foreground">
+                      <label
+                        htmlFor="ev-lon"
+                        className="mb-1 block text-[11px] text-muted-foreground"
+                      >
                         Bujur (Lon, opsional bila pilih desa)
                       </label>
                       <input
+                        id="ev-lon"
                         type="text"
                         value={evLon}
                         onChange={(e) => setEvLon(e.target.value)}
@@ -810,10 +847,14 @@ export function HotspotsPageClient() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[11px] text-muted-foreground">
+                      <label
+                        htmlFor="ev-lat"
+                        className="mb-1 block text-[11px] text-muted-foreground"
+                      >
                         Lintang (Lat, opsional bila pilih desa)
                       </label>
                       <input
+                        id="ev-lat"
                         type="text"
                         value={evLat}
                         onChange={(e) => setEvLat(e.target.value)}
@@ -823,10 +864,14 @@ export function HotspotsPageClient() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[11px] text-muted-foreground">
+                      <label
+                        htmlFor="ev-area"
+                        className="mb-1 block text-[11px] text-muted-foreground"
+                      >
                         Wilayah Administrasi (Opsional)
                       </label>
                       <select
+                        id="ev-area"
                         value={evAreaId}
                         onChange={(e) => setEvAreaId(e.target.value)}
                         className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs"
@@ -841,10 +886,14 @@ export function HotspotsPageClient() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[11px] text-muted-foreground">
+                      <label
+                        htmlFor="ev-source-type"
+                        className="mb-1 block text-[11px] text-muted-foreground"
+                      >
                         Sumber Laporan *
                       </label>
                       <select
+                        id="ev-source-type"
                         value={evSourceType}
                         onChange={(e) =>
                           setEvSourceType(
@@ -871,10 +920,14 @@ export function HotspotsPageClient() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[11px] text-muted-foreground">
+                      <label
+                        htmlFor="ev-source-ref"
+                        className="mb-1 block text-[11px] text-muted-foreground"
+                      >
                         Rujukan / Nomor Laporan *
                       </label>
                       <input
+                        id="ev-source-ref"
                         type="text"
                         required
                         minLength={2}
@@ -886,10 +939,14 @@ export function HotspotsPageClient() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[11px] text-muted-foreground">
+                      <label
+                        htmlFor="ev-depth-cm"
+                        className="mb-1 block text-[11px] text-muted-foreground"
+                      >
                         Kedalaman Dilaporkan (cm, opsional)
                       </label>
                       <input
+                        id="ev-depth-cm"
                         type="number"
                         min={0}
                         max={1000}
@@ -901,10 +958,14 @@ export function HotspotsPageClient() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[11px] text-muted-foreground">
+                      <label
+                        htmlFor="ev-verification"
+                        className="mb-1 block text-[11px] text-muted-foreground"
+                      >
                         Status Verifikasi
                       </label>
                       <select
+                        id="ev-verification"
                         value={evVerification}
                         onChange={(e) =>
                           setEvVerification(e.target.value as "unverified" | "verified")
@@ -919,6 +980,8 @@ export function HotspotsPageClient() {
 
                   {evFeedback && (
                     <div
+                      role={evFeedback.kind === "err" ? "alert" : "status"}
+                      aria-live="polite"
                       className={`flex items-start gap-1.5 rounded-md px-2.5 py-2 text-xs ${
                         evFeedback.kind === "ok"
                           ? "bg-success/10 text-success"
@@ -947,6 +1010,12 @@ export function HotspotsPageClient() {
 
               {eventsLoading ? (
                 <DataStateBoundary state="loading" title="Memuat catatan kejadian banjir..." />
+              ) : eventsError ? (
+                <DataStateBoundary
+                  state="error"
+                  title="Gagal memuat catatan kejadian banjir"
+                  onRetry={() => void refetchEvents()}
+                />
               ) : !eventsRes || eventsRes.data.length === 0 ? (
                 <DataStateBoundary
                   state="unavailable"

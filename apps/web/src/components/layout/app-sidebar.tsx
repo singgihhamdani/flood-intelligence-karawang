@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -39,6 +39,7 @@ function SidebarLink({
     <Link
       href={item.href}
       onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
       title={collapsed ? item.label : undefined}
       className={cn(
         "group flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors",
@@ -79,6 +80,19 @@ export function AppSidebar({
   );
   const [laterOpenOverride, setLaterOpenOverride] = useState<boolean | null>(null);
   const laterExpanded = laterOpenOverride ?? isOnLaterRoute;
+
+  useEffect(() => {
+    if (!mobileOpen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onCloseMobile();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen, onCloseMobile]);
 
   const content = (isMobile: boolean) => {
     const isCompact = collapsed && !isMobile;
@@ -183,7 +197,7 @@ export function AppSidebar({
                   aria-expanded={laterExpanded}
                   className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
                 >
-                  <span>Rencana Lanjutan ({LATER_NAV_ITEMS.length})</span>
+                  <span className="tabular-nums">Rencana Lanjutan ({LATER_NAV_ITEMS.length})</span>
                   {laterExpanded ? (
                     <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                   ) : (
@@ -239,7 +253,12 @@ export function AppSidebar({
       </aside>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-50 flex md:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu navigasi mobile"
+        >
           <div
             className="fixed inset-0 bg-foreground/30 backdrop-blur-[1px]"
             onClick={onCloseMobile}

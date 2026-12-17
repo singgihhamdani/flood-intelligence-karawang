@@ -2,7 +2,7 @@
 
 Platform geospasial pendukung keputusan untuk memetakan **titik rawan genangan**, paparan permukiman dan fasilitas, serta konteks curah hujan per sub-DAS di **Kabupaten Karawang** (dengan cakupan hidrologis seluruh DAS Citarum dan DAS lokal terkait).
 
-> **Status saat ini: Prototype (Tahap P0 — Fondasi).** Data publik non-resmi yang digunakan pada tahap prototype diberi label jelas dan tidak untuk publikasi resmi (lihat [PROTOTYPE_PLAN.md](PROTOTYPE_PLAN.md) dan [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md)).
+> **Status saat ini: Prototype Lengkap (Tahap P0–P5 — Pilot Kabupaten Karawang).** Data publik non-resmi yang digunakan pada tahap prototype diberi label jelas (`Prototype — data non-resmi`), terkunci `internal` (ADR-035), dan tidak untuk publikasi resmi (lihat [PROTOTYPE_PLAN.md](PROTOTYPE_PLAN.md), [docs/demo/README.md](docs/demo/README.md), dan [docs/demo/LEMBAR_KETERBATASAN_PROTOTYPE.md](docs/demo/LEMBAR_KETERBATASAN_PROTOTYPE.md)).
 
 ## Struktur Repositori
 
@@ -45,15 +45,24 @@ Prasyarat: Docker Desktop (WSL2), Node.js 22 LTS + `pnpm`, Python 3.12 + `uv`. P
    pnpm dev
    ```
    Buka `http://127.0.0.1:3000`.
-6. **Jalankan quality gate lokal (ADR-035):**
+6. **Jalankan quality gate lokal (ADR-035) & smoke test demo:**
    ```powershell
    .\scripts\check.ps1
+   # Tambahkan -WithIntegration bila container db aktif, -WithE2E bila server web & API aktif
+   pnpm --dir apps\web test:e2e
+   ```
+7. **Reset cepat database sebelum/sesudah demo:**
+   ```powershell
+   .\scripts\reset-demo-db.ps1 -Mode Soft
+   # Atau -Mode Full untuk mengimpor ulang seluruh 10 manifest dari data/inbox/
    ```
 
 ## Dokumen Utama
 
 - [PROTOTYPE_PLAN.md](PROTOTYPE_PLAN.md) — Rencana irisan vertikal prototype (P0–P5)
-- [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) — Rencana lengkap menuju MVP
+- [docs/demo/README.md](docs/demo/README.md) — Panduan demo 9 langkah untuk audiens internal & BPBD/instansi
+- [docs/demo/LEMBAR_KETERBATASAN_PROTOTYPE.md](docs/demo/LEMBAR_KETERBATASAN_PROTOTYPE.md) — Lembar keterbatasan non-teknis 1 halaman (siap cetak A4)
+- [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) — Rencana lengkap menuju MVP & Phase 5 lanjutan
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Arsitektur logis, fisik, dan konvensi API
 - [DATABASE_DESIGN.md](DATABASE_DESIGN.md) — Skema fisik PostGIS, role DB, dan strategi migrasi
 - [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md) — Log ADR-001 s.d. ADR-036

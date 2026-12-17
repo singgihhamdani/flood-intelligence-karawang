@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, ArrowUpRight, Crosshair, FileText, X } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Building2, Crosshair, FileText, X } from "lucide-react";
 
 import { DataOriginBadge } from "@/components/feedback/data-origin-badge";
 import { DataStateBoundary } from "@/components/feedback/data-state-boundary";
 import { StatusBadge } from "@/components/feedback/status-badge";
 import { Button } from "@/components/ui/button";
+import {
+  OPEN_BUILDINGS_DEFAULT_HEIGHT_M,
+  OPEN_BUILDINGS_LAYER_SLUG,
+} from "@/features/map/terrain-3d";
 import type { MapLayer } from "@/lib/api/types";
 import { formatWibDateTime } from "@/lib/format";
 import { useMapStore } from "@/stores/map-store";
@@ -140,6 +144,20 @@ export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
                     </span>
                   </dd>
                 </div>
+                {selectedLayer.layer_type === "vector_tiles" && (
+                  <div>
+                    <dt className="text-muted-foreground">Tinggi Ekstrusi 3D Default</dt>
+                    <dd className="mt-0.5 text-foreground tabular-nums">
+                      {(typeof selectedLayer.source_config.extrusion_height_m === "number"
+                        ? selectedLayer.source_config.extrusion_height_m
+                        : OPEN_BUILDINGS_DEFAULT_HEIGHT_M
+                      )
+                        .toString()
+                        .replace(".", ",")}{" "}
+                      m (indikatif · bukan LiDAR)
+                    </dd>
+                  </div>
+                )}
               </dl>
 
               <div className="space-y-2 py-3.5">
@@ -246,6 +264,23 @@ export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
                   </Button>
                 </div>
               )}
+
+            {inspectedFeature.layerSlug === OPEN_BUILDINGS_LAYER_SLUG && (
+              <div className="space-y-1 rounded-md border border-warning/35 bg-warning/5 p-2.5 text-[11px] leading-snug text-foreground">
+                <div className="inline-flex items-center gap-1.5 font-semibold">
+                  <Building2 className="h-3.5 w-3.5 text-warning" aria-hidden="true" />
+                  <span>Bangunan 3D — Tinggi Default Berlabel</span>
+                </div>
+                <p className="text-muted-foreground">
+                  Estimasi tapak bangunan ML (Google Open Buildings v3, non-resmi). Tinggi ekstrusi
+                  3D memakai nilai default indikatif{" "}
+                  <strong className="text-foreground tabular-nums">
+                    {OPEN_BUILDINGS_DEFAULT_HEIGHT_M.toString().replace(".", ",")} m
+                  </strong>{" "}
+                  (bukan hasil LiDAR atau survei lapangan).
+                </p>
+              </div>
+            )}
 
             <dl className="divide-y divide-border/70 text-[11px]">
               {Object.entries(inspectedFeature.properties).map(([key, val]) => (

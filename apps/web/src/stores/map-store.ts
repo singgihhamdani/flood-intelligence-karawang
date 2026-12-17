@@ -3,7 +3,8 @@ import { create } from "zustand";
 import type { MapLayer } from "@/lib/api/types";
 
 export type BasemapId = "openfreemap-positron" | "openfreemap-bright" | "osm-raster";
-export type CameraPresetId = "karawang" | "citarum" | "oblique" | "topdown";
+export type CameraPresetId =
+  "karawang" | "citarum" | "pesisir_utara" | "koridor_citarum" | "oblique" | "topdown";
 
 export interface InspectedFeature {
   layerSlug: string;
@@ -32,6 +33,11 @@ export interface MapStoreState {
   terrainExaggeration: number;
   show3dBuildings: boolean;
   activePreset: CameraPresetId;
+  webglSupported: boolean;
+  webgl3dFallbackReason: string | null;
+  webgl3dOverride: boolean;
+  webgl3dBannerDismissed: boolean;
+  layerLoadErrors: Record<string, string>;
   leftPanelOpen: boolean;
   rightPanelOpen: boolean;
   rightPanelTab: "metadata" | "inspector";
@@ -43,9 +49,17 @@ export interface MapStoreState {
   setLayerOpacity: (slug: string, opacity: number) => void;
   selectLayer: (slug: string | null) => void;
   setInspectedFeature: (feature: InspectedFeature | null) => void;
-  set3dMode: (enabled: boolean) => void;
+  set3dMode: (enabled: boolean, opts?: { fromUser?: boolean }) => void;
   setTerrainExaggeration: (value: number) => void;
   setShow3dBuildings: (enabled: boolean) => void;
+  setWebgl3dFallback: (opts: {
+    supported: boolean;
+    reason: string | null;
+    forceTo2d?: boolean;
+  }) => void;
+  allowWebgl3dOverride: () => void;
+  dismissWebgl3dBanner: () => void;
+  setLayerLoadError: (slug: string, message: string | null) => void;
   setLeftPanelOpen: (open: boolean) => void;
   setRightPanelOpen: (open: boolean) => void;
   setRightPanelTab: (tab: "metadata" | "inspector") => void;
@@ -65,6 +79,11 @@ const INITIAL_DATA_STATE = {
   terrainExaggeration: 1.5,
   show3dBuildings: true,
   activePreset: "karawang" as CameraPresetId,
+  webglSupported: true,
+  webgl3dFallbackReason: null as string | null,
+  webgl3dOverride: false,
+  webgl3dBannerDismissed: false,
+  layerLoadErrors: {} as Record<string, string>,
   leftPanelOpen: true,
   rightPanelOpen: false,
   rightPanelTab: "metadata" as "metadata" | "inspector",
@@ -127,16 +146,28 @@ export const useMapStore = create<MapStoreState>((set) => ({
       rightPanelTab: feature !== null ? "inspector" : state.rightPanelTab,
     })),
 
-  set3dMode: (enabled) =>
-    set({
-      is3dMode: enabled,
-      activePreset: enabled ? "oblique" : "topdown",
-      viewCommand: {
-        id: nextCommandId++,
-        pitch: enabled ? 52 : 0,
-        bearing: enabled ? -18 : 0,
-        label: enabled ? "Mode 3D (miring)" : "Mode 2D (dari atas)",
-      },
+  set3dMode: (enabled, opts) =>
+    set((state) => {
+      if (enabled && !state.webglSupported) {
+        return {};
+      }
+      if (enabled && state.webgl3dFallbackReason && !state.webgl3dOverride && !opts?.fromUser) {
+        return {
+          is3dMode: false,
+          webgl3dBannerDismissed: false,
+        };
+      }
+      return {
+        is3dMode: enabled,
+        webgl3dOverride: enabled && state.webgl3dFallbackReason ? true : state.webgl3dOverride,
+        activePreset: enabled ? "oblique" : "topdown",
+        viewCommand: {
+          id: nextCommandId++,
+          pitch: enabled ? 52 : 0,
+          bearing: enabled ? -18 : 0,
+          label: enabled ? "Mode 3D (miring)" : "Mode 2D (dari atas)",
+        },
+      };
     }),
 
   setTerrainExaggeration: (value) =>
@@ -145,6 +176,61 @@ export const useMapStore = create<MapStoreState>((set) => ({
     }),
 
   setShow3dBuildings: (enabled) => set({ show3dBuildings: enabled }),
+
+  setWebgl3dFallback: ({ supported, reason, forceTo2d }) =>
+    set((state) => {
+      const shouldDropTo2d = Boolean(reason) && (!supported || forceTo2d || state.is3dMode);
+      return {
+        webglSupported: supported,
+        webgl3dFallbackReason: reason,
+        webgl3dOverride: forceTo2d ? false : state.webgl3dOverride,
+        webgl3dBannerDismissed: reason ? false : state.webgl3dBannerDismissed,
+        ...(shouldDropTo2d
+          ? {
+              is3dMode: false,
+              activePreset: "topdown" as CameraPresetId,
+              viewCommand: {
+                id: nextCommandId++,
+                pitch: 0,
+                bearing: 0,
+                label: "Fallback 2D (WebGL terbatas)",
+              },
+            }
+          : {}),
+      };
+    }),
+
+  allowWebgl3dOverride: () =>
+    set((state) => {
+      if (!state.webglSupported) {
+        return {};
+      }
+      return {
+        webgl3dOverride: true,
+        webgl3dBannerDismissed: true,
+        is3dMode: true,
+        activePreset: "oblique",
+        viewCommand: {
+          id: nextCommandId++,
+          pitch: 52,
+          bearing: -18,
+          label: "Mode 3D (dipaksa pengguna)",
+        },
+      };
+    }),
+
+  dismissWebgl3dBanner: () => set({ webgl3dBannerDismissed: true }),
+
+  setLayerLoadError: (slug, message) =>
+    set((state) => {
+      const next = { ...state.layerLoadErrors };
+      if (message === null) {
+        delete next[slug];
+      } else {
+        next[slug] = message;
+      }
+      return { layerLoadErrors: next };
+    }),
 
   setLeftPanelOpen: (open) => set({ leftPanelOpen: open }),
   setRightPanelOpen: (open) => set({ rightPanelOpen: open }),

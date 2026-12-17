@@ -8,6 +8,7 @@ import { AlertTriangle, ArrowLeft, Droplets, Loader2, Lock } from "lucide-react"
 import { Button } from "@/components/ui/button";
 import { ApiProblemError } from "@/lib/api/client";
 import { useLoginMutation } from "@/lib/api/queries";
+import { publicEnv } from "@/lib/config/env";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -33,8 +34,17 @@ export default function LoginPage() {
         : null;
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-surface px-4 py-10">
+    <main className="flex min-h-screen flex-col items-center justify-center bg-surface px-4 py-10">
       <div className="w-full max-w-md rounded-xl border border-border bg-background p-6 shadow-sm">
+        {publicEnv.NEXT_PUBLIC_PROTOTYPE_MODE && (
+          <div
+            role="status"
+            className="mb-4 flex items-center justify-center gap-1.5 rounded-md border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-[11px] font-medium text-foreground"
+          >
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
+            <span>Prototype — data non-resmi</span>
+          </div>
+        )}
         <div className="mb-5 flex items-center gap-3">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <Droplets className="h-5 w-5" aria-hidden="true" />
@@ -122,6 +132,6 @@ export default function LoginPage() {
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

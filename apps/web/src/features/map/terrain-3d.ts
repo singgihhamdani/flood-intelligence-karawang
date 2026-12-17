@@ -5,6 +5,196 @@ export const TERRAIN_HILLSHADE_SOURCE_ID = "fip-terrain-hillshade-src";
 export const TERRAIN_HILLSHADE_LAYER_ID = "fip-terrain-hillshade";
 export const BUILDINGS_3D_LAYER_ID = "fip-3d-buildings-extrusion";
 
+export const OPEN_BUILDINGS_LAYER_SLUG = "karawang-buildings-openbuildings";
+export const OPEN_BUILDINGS_DEFAULT_HEIGHT_M = 4.5;
+export const BASEMAP_BUILDINGS_DEFAULT_HEIGHT_M = 4;
+
+export const DEFAULT_KARAWANG_BBOX: [number, number, number, number] = [
+  107.08, -6.6, 107.65, -5.93,
+];
+export const DEFAULT_CITARUM_BBOX: [number, number, number, number] = [
+  106.95, -7.25, 107.95, -5.85,
+];
+
+export type CameraFocusPresetId = "karawang" | "citarum" | "pesisir_utara" | "koridor_citarum";
+
+export interface CameraPresetDefinition {
+  id: CameraFocusPresetId;
+  label: string;
+  shortLabel: string;
+  description: string;
+  bbox: [number, number, number, number];
+  pitch3d: number;
+  bearing3d: number;
+  usesRegionBbox?: "default" | "hydro";
+}
+
+export const CAMERA_FOCUS_PRESETS: readonly CameraPresetDefinition[] = [
+  {
+    id: "karawang",
+    label: "Kabupaten Karawang (wilayah administratif)",
+    shortLabel: "Karawang",
+    description: "Cakupan seluruh Kabupaten Karawang (30 kecamatan, 309 desa)",
+    bbox: DEFAULT_KARAWANG_BBOX,
+    pitch3d: 50,
+    bearing3d: -16,
+    usesRegionBbox: "default",
+  },
+  {
+    id: "citarum",
+    label: "Seluruh DAS Citarum & DAS lokal",
+    shortLabel: "DAS Citarum",
+    description: "Cakupan hidrologis 10 sub-DAS (hulu–waduk–hilir–lokal)",
+    bbox: DEFAULT_CITARUM_BBOX,
+    pitch3d: 45,
+    bearing3d: 0,
+    usesRegionBbox: "hydro",
+  },
+  {
+    id: "pesisir_utara",
+    label: "Pesisir Utara Karawang (Muara Citarum – Cilamaya)",
+    shortLabel: "Pesisir Utara",
+    description: "Fokus dataran rendah pesisir & area tambak/rob",
+    bbox: [107.08, -6.22, 107.62, -5.92],
+    pitch3d: 54,
+    bearing3d: 16,
+  },
+  {
+    id: "koridor_citarum",
+    label: "Koridor Citarum Hilir & Cibeet (Telukjambe – Walahar)",
+    shortLabel: "Koridor Citarum",
+    description: "Fokus pertemuan Citarum–Cibeet, Karangligar & Telukjambe",
+    bbox: [107.18, -6.45, 107.42, -6.2],
+    pitch3d: 56,
+    bearing3d: -24,
+  },
+];
+
+export function getCameraFocusPreset(id: string): CameraPresetDefinition | undefined {
+  return CAMERA_FOCUS_PRESETS.find((preset) => preset.id === id);
+}
+
+export interface WebGl3dCapability {
+  supported: boolean;
+  prefer2d: boolean;
+  reason: string | null;
+  renderer: string | null;
+}
+
+export interface WebGlProbeInput {
+  hasAnyContext: boolean;
+  hasFastContext: boolean;
+  renderer: string | null;
+}
+
+const SOFTWARE_RENDERER_PATTERN =
+  /swiftshader|llvmpipe|softpipe|microsoft basic render|mesa offscreen|virtualbox|vmware/i;
+
+function probeBrowserWebGl(): WebGlProbeInput | null {
+  if (typeof document === "undefined") {
+    return null;
+  }
+  const canvas = document.createElement("canvas");
+  let fastCtx: WebGLRenderingContext | WebGL2RenderingContext | null = null;
+  let anyCtx: WebGLRenderingContext | WebGL2RenderingContext | null = null;
+
+  try {
+    fastCtx =
+      canvas.getContext("webgl2", { failIfMajorPerformanceCaveat: true }) ??
+      canvas.getContext("webgl", { failIfMajorPerformanceCaveat: true });
+  } catch {
+    fastCtx = null;
+  }
+
+  anyCtx = fastCtx;
+  if (!anyCtx) {
+    try {
+      anyCtx = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    } catch {
+      anyCtx = null;
+    }
+  }
+
+  let renderer: string | null = null;
+  if (anyCtx) {
+    try {
+      const debugExt = anyCtx.getExtension("WEBGL_debug_renderer_info");
+      if (debugExt) {
+        const raw = anyCtx.getParameter(debugExt.UNMASKED_RENDERER_WEBGL);
+        if (typeof raw === "string" && raw.trim()) {
+          renderer = raw.trim();
+        }
+      }
+    } catch {
+      renderer = null;
+    }
+    try {
+      anyCtx.getExtension("WEBGL_lose_context")?.loseContext();
+    } catch {
+      // Ignore context cleanup errors.
+    }
+  }
+
+  return {
+    hasAnyContext: Boolean(anyCtx),
+    hasFastContext: Boolean(fastCtx),
+    renderer,
+  };
+}
+
+/**
+ * Evaluate whether the client browser supports smooth WebGL 3D terrain rendering.
+ * Falls back conservatively to 2D on software renderers or performance caveats.
+ */
+export function assessWebGl3dCapability(probe?: WebGlProbeInput): WebGl3dCapability {
+  const result = probe ?? probeBrowserWebGl();
+  if (!result) {
+    return { supported: true, prefer2d: false, reason: null, renderer: null };
+  }
+
+  if (!result.hasAnyContext) {
+    return {
+      supported: false,
+      prefer2d: true,
+      reason: "WebGL tidak tersedia di browser ini. Mode 3D dinonaktifkan.",
+      renderer: null,
+    };
+  }
+
+  if (result.renderer && SOFTWARE_RENDERER_PATTERN.test(result.renderer)) {
+    return {
+      supported: true,
+      prefer2d: true,
+      reason: `Performa WebGL terbatas (renderer perangkat lunak: ${result.renderer}). Peta diarahkan ke mode 2D agar tetap responsif.`,
+      renderer: result.renderer,
+    };
+  }
+
+  if (!result.hasFastContext) {
+    return {
+      supported: true,
+      prefer2d: true,
+      reason:
+        "Browser melaporkan akselerasi WebGL terbatas (major performance caveat). Mode 2D dipilih otomatis demi stabilitas.",
+      renderer: result.renderer,
+    };
+  }
+
+  return {
+    supported: true,
+    prefer2d: false,
+    reason: null,
+    renderer: result.renderer,
+  };
+}
+
+export function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 export interface BasemapBuildingTarget {
   sourceId: string;
   sourceLayer: string;
@@ -184,9 +374,11 @@ export function sync3dBasemapBuildings(
   opts: {
     is3dMode: boolean;
     show3dBuildings: boolean;
+    thematicBuildingsActive?: boolean;
   },
 ): void {
-  const { is3dMode, show3dBuildings } = opts;
+  const { is3dMode, show3dBuildings, thematicBuildingsActive = false } = opts;
+  const targetOpacity = thematicBuildingsActive ? 0.25 : 0.78;
 
   if (!is3dMode || !show3dBuildings) {
     if (map.getLayer(BUILDINGS_3D_LAYER_ID)) {
@@ -197,6 +389,7 @@ export function sync3dBasemapBuildings(
 
   if (map.getLayer(BUILDINGS_3D_LAYER_ID)) {
     map.setLayoutProperty(BUILDINGS_3D_LAYER_ID, "visibility", "visible");
+    map.setPaintProperty(BUILDINGS_3D_LAYER_ID, "fill-extrusion-opacity", targetOpacity);
     return;
   }
 
@@ -247,7 +440,7 @@ export function sync3dBasemapBuildings(
           15.05,
           ["coalesce", ["get", "render_min_height"], 0],
         ],
-        "fill-extrusion-opacity": 0.78,
+        "fill-extrusion-opacity": targetOpacity,
         "fill-extrusion-vertical-gradient": true,
       },
     },

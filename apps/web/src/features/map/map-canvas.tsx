@@ -16,7 +16,14 @@ import { AlertTriangle } from "lucide-react";
 
 import { getBasemapOption } from "@/features/map/basemaps";
 import { computeCanonicalZOrder, computeHitTestPriority } from "@/features/map/layer-order";
-import { sync3dBasemapBuildings, sync3dTerrainAndHillshade } from "@/features/map/terrain-3d";
+import {
+  OPEN_BUILDINGS_DEFAULT_HEIGHT_M,
+  OPEN_BUILDINGS_LAYER_SLUG,
+  assessWebGl3dCapability,
+  prefersReducedMotion,
+  sync3dBasemapBuildings,
+  sync3dTerrainAndHillshade,
+} from "@/features/map/terrain-3d";
 import type { MapLayer, RegionCurrent } from "@/lib/api/types";
 import { useMapStore } from "@/stores/map-store";
 
@@ -161,6 +168,8 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
   const show3dBuildings = useMapStore((s) => s.show3dBuildings);
   const viewCommand = useMapStore((s) => s.viewCommand);
   const setInspectedFeature = useMapStore((s) => s.setInspectedFeature);
+  const setWebgl3dFallback = useMapStore((s) => s.setWebgl3dFallback);
+  const setLayerLoadError = useMapStore((s) => s.setLayerLoadError);
 
   const visibleLayersRef = useRef(visibleLayers);
   const is3dModeRef = useRef(is3dMode);
@@ -199,6 +208,22 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     // MapLibre v6 resolves ./maplibre-gl-worker.mjs relative to import.meta.url, which breaks
     // under Next.js Turbopack chunks; serve the official ESM worker from /public instead.
     setWorkerUrl("/maplibre-gl-worker.mjs");
+
+    const capability = assessWebGl3dCapability();
+    if (!capability.supported) {
+      const message =
+        capability.reason ?? "WebGL tidak tersedia di browser ini untuk memuat peta MapLibre.";
+      setWebgl3dFallback({ supported: false, reason: message, forceTo2d: true });
+      queueMicrotask(() => setWebglError(message));
+      return;
+    }
+    if (capability.prefer2d && capability.reason && !useMapStore.getState().webgl3dOverride) {
+      setWebgl3dFallback({
+        supported: true,
+        reason: capability.reason,
+        forceTo2d: useMapStore.getState().is3dMode,
+      });
+    }
 
     const defaultBbox: [number, number, number, number] = region?.default_view.bbox ?? [
       107.08, -6.6, 107.65, -5.93,
@@ -303,6 +328,19 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
       }
     };
 
+    const onWebglContextLost = (event: { preventDefault?: () => void }) => {
+      event.preventDefault?.();
+      setWebgl3dFallback({
+        supported: true,
+        reason:
+          "Konteks WebGL terputus saat merender peta. Mode dialihkan otomatis ke 2D agar tetap stabil.",
+        forceTo2d: true,
+      });
+    };
+
+    const canvas = map.getCanvas();
+    canvas.addEventListener("webglcontextlost", onWebglContextLost, false);
+
     map.on("style.load", onStyleLoad);
     map.on("mousemove", onMouseMove);
     map.on("click", onMapClick);
@@ -319,6 +357,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
 
     return () => {
       styleReadyRef.current = false;
+      canvas.removeEventListener("webglcontextlost", onWebglContextLost, false);
       map.remove();
       mapRef.current = null;
     };
@@ -336,6 +375,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
 
   // Synchronize MapLibre 3D Terrain-RGB (Terrarium), dynamic WebGL hillshade, and 3D buildings
   const staticHillshadeActive = Boolean(visibleLayers["karawang-hillshade-glo30"]);
+  const thematicBuildingsActive = Boolean(visibleLayers[OPEN_BUILDINGS_LAYER_SLUG]);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReadyRef.current) {
@@ -351,6 +391,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     sync3dBasemapBuildings(map, {
       is3dMode,
       show3dBuildings,
+      thematicBuildingsActive,
     });
     enforceOverlayZOrder(map, layersRef.current);
   }, [
@@ -358,6 +399,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     terrainExaggeration,
     show3dBuildings,
     staticHillshadeActive,
+    thematicBuildingsActive,
     region?.terrain_tile_url,
     styleRevision,
   ]);
@@ -386,6 +428,8 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     }
     lastCommandIdRef.current = viewCommand.id;
 
+    const reducedMotion = prefersReducedMotion();
+
     if (viewCommand.bbox) {
       const [minLon, minLat, maxLon, maxLat] = viewCommand.bbox;
       map.fitBounds(
@@ -395,7 +439,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
         ],
         {
           padding: { top: 64, bottom: 56, left: 48, right: 48 },
-          duration: 750,
+          duration: reducedMotion ? 0 : 750,
           pitch: viewCommand.pitch,
           bearing: viewCommand.bearing,
         },
@@ -408,7 +452,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
       zoom: viewCommand.zoom,
       pitch: viewCommand.pitch,
       bearing: viewCommand.bearing,
-      duration: 600,
+      duration: reducedMotion ? 0 : 600,
     });
   }, [viewCommand]);
 
@@ -509,6 +553,9 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
         try {
           const resp = await fetch(endpoint, { credentials: "same-origin" });
           if (!resp.ok) {
+            if (!cancelled) {
+              setLayerLoadError(layer.slug, `Gagal memuat layer (HTTP ${resp.status}).`);
+            }
             return;
           }
           fc = (await resp.json()) as GeoJsonPayload;
@@ -516,7 +563,11 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
             return;
           }
           geojsonCacheRef.current[layer.slug] = fc;
+          setLayerLoadError(layer.slug, null);
         } catch {
+          if (!cancelled) {
+            setLayerLoadError(layer.slug, "Koneksi gagal saat mengunduh GeoJSON layer.");
+          }
           return;
         }
       }
@@ -702,7 +753,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
       const defaultHeight =
         typeof layer.source_config.extrusion_height_m === "number"
           ? layer.source_config.extrusion_height_m
-          : 4.5;
+          : OPEN_BUILDINGS_DEFAULT_HEIGHT_M;
 
       if (!isVisible) {
         for (const lid of [fillId, lineId, extrudeId]) {
@@ -816,7 +867,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     return () => {
       cancelled = true;
     };
-  }, [layers, visibleLayers, layerOpacities, styleRevision, region, is3dMode]);
+  }, [layers, visibleLayers, layerOpacities, styleRevision, region, is3dMode, setLayerLoadError]);
 
   if (webglError) {
     return (

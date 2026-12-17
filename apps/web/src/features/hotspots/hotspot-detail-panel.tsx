@@ -65,6 +65,14 @@ const REVIEW_OPTIONS: Array<{
   { value: "unreviewed", label: "Kembalikan ke Belum Direview" },
 ];
 
+// Mirrors ALLOWED_REVIEW_TRANSITIONS in services/api/app/modules/hotspots/classifier.py
+const ALLOWED_REVIEW_TRANSITIONS: Record<string, ReadonlyArray<string>> = {
+  unreviewed: ["under_review", "confirmed", "rejected"],
+  under_review: ["confirmed", "rejected", "unreviewed"],
+  confirmed: ["under_review", "rejected"],
+  rejected: ["under_review", "confirmed"],
+};
+
 interface HotspotDetailPanelProps {
   hotspotId: string | null;
 }
@@ -121,7 +129,8 @@ export function HotspotDetailPanel({ hotspotId }: HotspotDetailPanelProps) {
 
   const mapHref = `/map?bbox=${detail.bbox.join(",")}&mode=3d&layers=karawang-admin-boundaries,karawang-inundation-hotspots,karawang-buildings-openbuildings`;
 
-  const availableReviewTargets = REVIEW_OPTIONS.filter((opt) => opt.value !== detail.review_status);
+  const allowedTargets = ALLOWED_REVIEW_TRANSITIONS[detail.review_status] ?? [];
+  const availableReviewTargets = REVIEW_OPTIONS.filter((opt) => allowedTargets.includes(opt.value));
   const effectiveTarget = availableReviewTargets.some((opt) => opt.value === targetStatus)
     ? targetStatus
     : (availableReviewTargets[0]?.value ?? "under_review");
@@ -367,7 +376,7 @@ export function HotspotDetailPanel({ hotspotId }: HotspotDetailPanelProps) {
 
       {/* Linked E2 Events */}
       <section className="space-y-2 rounded-md border border-border/70 p-3">
-        <div className="flex items-center justify-between text-xs font-semibold text-foreground">
+        <div className="flex items-center justify-between text-xs font-semibold text-foreground tabular-nums">
           <span>Bukti E2 — Kejadian Banjir Tertaut ({detail.evidence.length})</span>
         </div>
         {detail.evidence.length === 0 ? (
@@ -453,6 +462,8 @@ export function HotspotDetailPanel({ hotspotId }: HotspotDetailPanelProps) {
 
             {feedback && (
               <div
+                role={feedback.kind === "err" ? "alert" : "status"}
+                aria-live="polite"
                 className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs ${
                   feedback.kind === "ok" ? "bg-success/10 text-success" : "bg-danger/10 text-danger"
                 }`}
@@ -490,7 +501,7 @@ export function HotspotDetailPanel({ hotspotId }: HotspotDetailPanelProps) {
 
         {/* Append-only review history */}
         <div className="border-t border-border/70 pt-2.5">
-          <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+          <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground tabular-nums">
             <History className="h-3 w-3" aria-hidden="true" />
             <span>Riwayat Review ({detail.reviews.length})</span>
           </div>

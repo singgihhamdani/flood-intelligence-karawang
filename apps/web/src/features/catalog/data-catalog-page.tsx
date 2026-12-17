@@ -20,7 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useDatasetDetail, useDatasets } from "@/lib/api/queries";
 import type { DatasetSummary } from "@/lib/api/types";
-import { formatWibDateTime } from "@/lib/format";
+import { formatWibDate, formatWibDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 function formatBytes(bytes: number | null): string {
@@ -142,6 +142,15 @@ function DatasetDetailPanel({ slug, onClose }: { slug: string; onClose: () => vo
                 <dt className="text-muted-foreground">Resolusi / Skala</dt>
                 <dd className="mt-0.5 text-foreground">{data.resolution_note ?? "—"}</dd>
               </div>
+              {(data.temporal_coverage_start || data.temporal_coverage_end) && (
+                <div className="col-span-2">
+                  <dt className="text-muted-foreground">Periode Cakupan</dt>
+                  <dd className="mt-0.5 tabular-nums text-foreground">
+                    {formatWibDate(data.temporal_coverage_start)} s.d.{" "}
+                    {formatWibDate(data.temporal_coverage_end)}
+                  </dd>
+                </div>
+              )}
               <div className="col-span-2">
                 <dt className="text-muted-foreground">Lisensi</dt>
                 <dd className="mt-0.5 text-foreground">{data.license}</dd>
@@ -174,7 +183,7 @@ function DatasetDetailPanel({ slug, onClose }: { slug: string; onClose: () => vo
 
             <div className="space-y-2.5 py-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold text-foreground">
+                <h3 className="text-xs font-semibold text-foreground tabular-nums">
                   Artifak &amp; Riwayat Versi ({data.assets.length})
                 </h3>
               </div>
@@ -234,7 +243,7 @@ function DatasetDetailPanel({ slug, onClose }: { slug: string; onClose: () => vo
             </div>
 
             <div className="space-y-2.5 pt-4">
-              <h3 className="text-xs font-semibold text-foreground">
+              <h3 className="text-xs font-semibold text-foreground tabular-nums">
                 Pemeriksaan Kualitas ({data.quality_checks.length})
               </h3>
               {data.quality_checks.length === 0 ? (
@@ -296,7 +305,7 @@ export function DataCatalogView() {
         description="Inventaris read-only seluruh dataset terimpor di PostGIS & storage lokal beserta sumber, lisensi, versi, status non-resmi (prototype), dan hasil pemeriksaan QA."
         badges={
           <>
-            <Badge variant="default">Prototype P2</Badge>
+            <Badge variant="default">Prototype P5</Badge>
             <Badge variant="outline" className="tabular-nums">
               {totalDatasets} dataset terdaftar
             </Badge>
@@ -366,6 +375,7 @@ export function DataCatalogView() {
           />
           <input
             type="search"
+            aria-label="Cari dataset berdasarkan nama, slug, penyedia, atau rujukan"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari nama dataset, slug, penyedia, atau rujukan..."
@@ -437,6 +447,7 @@ export function DataCatalogView() {
                   <button
                     key={ds.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setSelectedSlug(isSelected ? null : ds.slug)}
                     className={cn(
                       "flex w-full flex-col gap-2 px-4 py-3.5 text-left transition-colors hover:bg-surface/80",
@@ -473,6 +484,20 @@ export function DataCatalogView() {
                           <Layers className="h-2.5 w-2.5" aria-hidden="true" />
                           {GROUP_LABELS[ds.layer_group] ?? ds.layer_group}
                         </Badge>
+                      )}
+                      {ds.resolution_note && (
+                        <span className="text-[11px] text-muted-foreground tabular-nums">
+                          Resolusi: <span className="text-foreground">{ds.resolution_note}</span>
+                        </span>
+                      )}
+                      {(ds.temporal_coverage_start || ds.temporal_coverage_end) && (
+                        <span className="text-[11px] text-muted-foreground tabular-nums">
+                          Periode:{" "}
+                          <span className="text-foreground">
+                            {formatWibDate(ds.temporal_coverage_start)} s.d.{" "}
+                            {formatWibDate(ds.temporal_coverage_end)}
+                          </span>
+                        </span>
                       )}
                       <span className="text-[11px] text-muted-foreground">
                         Lisensi: <span className="text-foreground">{ds.license}</span>

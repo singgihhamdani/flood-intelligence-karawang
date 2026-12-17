@@ -41,9 +41,11 @@ export function IndicatorCard({
   return (
     <Card className={cn("flex flex-col justify-between", className)}>
       <CardHeader className="space-y-2 pb-2">
-        <div className="flex items-start justify-between gap-2">
-          <CardTitle className="text-xs font-medium text-muted-foreground">{label}</CardTitle>
-          <StatusBadge status={isUnavailable ? "unavailable" : status} />
+        <div className="flex flex-wrap items-start justify-between gap-1.5">
+          <CardTitle className="min-w-[88px] flex-1 text-xs font-medium leading-snug text-muted-foreground">
+            {label}
+          </CardTitle>
+          <StatusBadge status={isUnavailable ? "unavailable" : status} className="shrink-0" />
         </div>
       </CardHeader>
 

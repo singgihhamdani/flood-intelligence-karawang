@@ -15,7 +15,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "screenshots:product": "node scripts/capture-product-screenshots.mjs"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",

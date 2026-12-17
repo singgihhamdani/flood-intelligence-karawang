@@ -61,7 +61,7 @@ export function MapLegendOverlay({ layers, region }: MapLegendOverlayProps) {
       </button>
 
       {expanded && (
-        <div className="max-h-48 space-y-2.5 overflow-y-auto border-t border-border/70 px-3 py-2">
+        <div className="thin-scrollbar max-h-60 space-y-2.5 overflow-y-auto border-t border-border/70 px-3 py-2">
           {activeLayers.map((layer) => (
             <div key={layer.slug} className="space-y-1">
               <div className="text-[11px] font-medium text-foreground">

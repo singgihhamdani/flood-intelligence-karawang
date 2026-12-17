@@ -156,6 +156,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
   const mapRef = useRef<MapLibreMap | null>(null);
   const styleReadyRef = useRef(false);
   const geojsonCacheRef = useRef<Record<string, GeoJsonPayload>>({});
+  const pendingGeojsonRef = useRef(0);
   const lastCommandIdRef = useRef<number>(0);
 
   const onCursorChangeRef = useRef(onCursorChange);
@@ -197,6 +198,7 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
 
   const [webglError, setWebglError] = useState<string | null>(null);
   const [styleRevision, setStyleRevision] = useState(0);
+  const [isMapIdle, setIsMapIdle] = useState(false);
 
   // Initialize MapLibre once on client mount
   useEffect(() => {
@@ -280,7 +282,18 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     const onStyleLoad = () => {
       styleReadyRef.current = true;
       syncApproxBoundaryOverlay(map, region);
+      setIsMapIdle(false);
       setStyleRevision((rev) => rev + 1);
+    };
+
+    const onMoveStart = () => {
+      setIsMapIdle(false);
+    };
+
+    const onMapIdle = () => {
+      if (styleReadyRef.current && pendingGeojsonRef.current === 0) {
+        setIsMapIdle(true);
+      }
     };
 
     const onMouseMove = (event: MapMouseEvent) => {
@@ -342,6 +355,8 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
     canvas.addEventListener("webglcontextlost", onWebglContextLost, false);
 
     map.on("style.load", onStyleLoad);
+    map.on("movestart", onMoveStart);
+    map.on("idle", onMapIdle);
     map.on("mousemove", onMouseMove);
     map.on("click", onMapClick);
     map.on("zoomend", () => {
@@ -550,6 +565,8 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
 
       let fc = geojsonCacheRef.current[layer.slug];
       if (!fc) {
+        pendingGeojsonRef.current += 1;
+        setIsMapIdle(false);
         try {
           const resp = await fetch(endpoint, { credentials: "same-origin" });
           if (!resp.ok) {
@@ -569,6 +586,17 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
             setLayerLoadError(layer.slug, "Koneksi gagal saat mengunduh GeoJSON layer.");
           }
           return;
+        } finally {
+          pendingGeojsonRef.current = Math.max(0, pendingGeojsonRef.current - 1);
+          if (
+            pendingGeojsonRef.current === 0 &&
+            mapRef.current &&
+            styleReadyRef.current &&
+            mapRef.current.loaded() &&
+            mapRef.current.areTilesLoaded()
+          ) {
+            setIsMapIdle(true);
+          }
         }
       }
 
@@ -685,6 +713,8 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
         const villageCacheKey = `${layer.slug}__villages`;
         let vfc = geojsonCacheRef.current[villageCacheKey];
         if (!vfc) {
+          pendingGeojsonRef.current += 1;
+          setIsMapIdle(false);
           try {
             const vResp = await fetch(villageEndpoint, { credentials: "same-origin" });
             if (vResp.ok) {
@@ -695,6 +725,8 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
             }
           } catch {
             // Optional enhancement; ignore transient fetch failure.
+          } finally {
+            pendingGeojsonRef.current = Math.max(0, pendingGeojsonRef.current - 1);
           }
         }
         if (vfc && !cancelled && mapRef.current && styleReadyRef.current) {
@@ -885,7 +917,13 @@ export default function MapCanvas({ region, layers, onCursorChange }: MapCanvasP
 
   return (
     <div className="relative h-full w-full">
-      <div ref={containerRef} className="h-full w-full" aria-label="Peta interaktif Karawang" />
+      <div
+        ref={containerRef}
+        className="h-full w-full"
+        aria-label="Peta interaktif Karawang"
+        data-map-idle={isMapIdle ? "true" : "false"}
+        data-3d-mode={is3dMode ? "true" : "false"}
+      />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import {
   AlertTriangle,
@@ -46,22 +47,35 @@ const LAND_LABEL_SHORT: Record<string, string> = {
 type ActiveTab = "hotspots" | "ranking" | "events";
 
 export function HotspotsPageClient() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
-    if (typeof window === "undefined") {
-      return "hotspots";
-    }
-    const raw = new URLSearchParams(window.location.search).get("tab");
-    if (raw === "ranking" || raw === "events") {
-      return raw;
-    }
-    return "hotspots";
-  });
-  const [selectedHotspotId, setSelectedHotspotId] = useState<string | null>(() => {
-    if (typeof window === "undefined") {
-      return null;
-    }
-    return new URLSearchParams(window.location.search).get("selected");
-  });
+  const searchParams = useSearchParams();
+  const urlTabParam = searchParams.get("tab");
+  const urlSelectedParam = searchParams.get("selected");
+
+  const [tabOverride, setTabOverride] = useState<{
+    baseUrlTab: string | null;
+    value: ActiveTab;
+  } | null>(null);
+  const [selectedOverride, setSelectedOverride] = useState<{
+    baseUrlSelected: string | null;
+    value: string | null;
+  } | null>(null);
+
+  const activeTab: ActiveTab =
+    tabOverride && tabOverride.baseUrlTab === urlTabParam
+      ? tabOverride.value
+      : urlTabParam === "ranking" || urlTabParam === "events"
+        ? urlTabParam
+        : "hotspots";
+
+  const selectedHotspotId =
+    selectedOverride && selectedOverride.baseUrlSelected === urlSelectedParam
+      ? selectedOverride.value
+      : urlSelectedParam;
+
+  const setActiveTab = (next: ActiveTab) =>
+    setTabOverride({ baseUrlTab: urlTabParam, value: next });
+  const setSelectedHotspotId = (next: string | null) =>
+    setSelectedOverride({ baseUrlSelected: urlSelectedParam, value: next });
 
   // Hotspot filters (default: settlement & mixed to separate cropland cleanly)
   const [landContext, setLandContext] = useState<string>("settlement_and_mixed");
@@ -337,8 +351,8 @@ export function HotspotsPageClient() {
       {activeTab === "hotspots" && (
         <div className="space-y-4">
           {/* Filter Bar */}
-          <div className="grid gap-2 rounded-lg border border-border bg-background p-3 sm:grid-cols-2 lg:grid-cols-6">
-            <div className="relative lg:col-span-2">
+          <div className="grid gap-2 rounded-lg border border-border bg-background p-3 sm:grid-cols-2 lg:grid-cols-12">
+            <div className="relative min-w-0 lg:col-span-3">
               <Search
                 className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground"
                 aria-hidden="true"
@@ -351,7 +365,7 @@ export function HotspotsPageClient() {
                   setSearchQuery(e.target.value);
                   setPageOffset(0);
                 }}
-                placeholder="Cari kode (KRW-HS-...) atau nama desa/kecamatan..."
+                placeholder="Cari kode (KRW-HS-...) atau desa/kecamatan..."
                 className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
             </div>
@@ -363,7 +377,7 @@ export function HotspotsPageClient() {
                 setLandContext(e.target.value);
                 setPageOffset(0);
               }}
-              className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+              className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-xs text-foreground lg:col-span-2"
             >
               <option value="settlement_and_mixed">Permukiman &amp; Campuran</option>
               <option value="settlement">Permukiman saja (&gt;=25%)</option>
@@ -380,7 +394,7 @@ export function HotspotsPageClient() {
                 setEvidenceClass(e.target.value);
                 setPageOffset(0);
               }}
-              className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+              className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-xs text-foreground lg:col-span-2"
             >
               <option value="">Semua Kelas Bukti</option>
               <option value="at_least_satellite">≥ Terindikasi Satelit (E1/E2)</option>
@@ -397,7 +411,7 @@ export function HotspotsPageClient() {
                 setDistrictId(e.target.value);
                 setPageOffset(0);
               }}
-              className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+              className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-xs text-foreground lg:col-span-2"
             >
               <option value="">Semua Kecamatan (30)</option>
               {(districtsRes?.data ?? []).map((d) => (
@@ -407,7 +421,7 @@ export function HotspotsPageClient() {
               ))}
             </select>
 
-            <div className="flex gap-1.5">
+            <div className="flex min-w-0 gap-1.5 sm:col-span-2 lg:col-span-3">
               <select
                 aria-label="Filter status review"
                 value={reviewStatus}
@@ -415,7 +429,7 @@ export function HotspotsPageClient() {
                   setReviewStatus(e.target.value);
                   setPageOffset(0);
                 }}
-                className="h-8 flex-1 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+                className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs text-foreground"
               >
                 <option value="active">Aktif (non-ditolak)</option>
                 <option value="unreviewed">Belum direview</option>
@@ -431,7 +445,7 @@ export function HotspotsPageClient() {
                   setSortBy(e.target.value);
                   setPageOffset(0);
                 }}
-                className="h-8 flex-1 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+                className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs text-foreground"
               >
                 <option value="priority">Urut: Prioritas</option>
                 <option value="buildings">Urut: Bangunan</option>

@@ -69,6 +69,7 @@ export function ScenariosPageClient() {
   const [selectedPoint, setSelectedPoint] = useState<{ lon: number; lat: number } | null>(null);
   const [selectedVillageId, setSelectedVillageId] = useState<string | null>(null);
   const [villageSearch, setVillageSearch] = useState("");
+  const [showBannerDetail, setShowBannerDetail] = useState(false);
   const [showMethodDetails, setShowMethodDetails] = useState(false);
   const [resetCounter, setResetCounter] = useState(0);
 
@@ -229,12 +230,12 @@ export function ScenariosPageClient() {
     scenario?.terrain_tile_url ?? scenariosQuery.data?.terrain_tile_url ?? null;
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-4 p-4 sm:p-6">
-      {/* Header + Scenario Selector */}
-      <header className="flex flex-col gap-3 border-b border-slate-200 pb-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="space-y-1">
+    <div className="mx-auto max-w-[1440px] space-y-3 p-4 sm:px-6 sm:py-4">
+      {/* Compact Balanced Header + Constrained Scenario Selector */}
+      <header className="flex flex-col gap-2.5 border-b border-slate-200 pb-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+        <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">
+            <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
               Simulasi Hidrodinamika 2D/3D
             </h1>
             {scenario && (
@@ -250,23 +251,27 @@ export function ScenariosPageClient() {
               </span>
             )}
           </div>
-          <p className="text-sm text-slate-600">
+          <p className="truncate text-xs text-slate-600">
             {scenario
-              ? scenario.title
+              ? `${formatWibDateTime(scenario.simulation_start)} s.d. ${formatWibDateTime(scenario.simulation_end)} · ${framesCount} langkah waktu (${formatNumberId(scenario.timestep_seconds / 3600, 0)} jam) · EPSG:${scenario.crs_epsg}`
               : "Memuat detail skenario hidrodinamika Kabupaten Karawang..."}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <label htmlFor="scenario-select" className="text-xs font-medium text-slate-700">
-            Pilih skenario
+        <div className="flex w-full shrink-0 items-center gap-2 lg:w-[340px] xl:w-[380px]">
+          <label
+            htmlFor="scenario-select"
+            className="shrink-0 text-xs font-medium text-slate-600 lg:sr-only"
+          >
+            Skenario
           </label>
           <select
             id="scenario-select"
             name="scenario-select"
+            aria-label="Pilih skenario simulasi"
             value={activeSlug ?? ""}
             onChange={(e) => setSelectedSlug(e.target.value)}
-            className="min-h-11 max-w-full cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:min-w-[280px]"
+            className="min-h-10 w-full min-w-0 cursor-pointer truncate rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:text-sm"
           >
             {scenarios.map((item) => (
               <option key={item.id} value={item.slug}>
@@ -277,38 +282,58 @@ export function ScenariosPageClient() {
         </div>
       </header>
 
-      {/* Mandatory Scientific Honesty Banner for Non-Operational / Uncalibrated Scenarios */}
+      {/* Compact 1-Row Scientific Honesty Banner with Expandable Full Disclaimer */}
       {scenario && !scenario.is_operational && (
         <div
           role="status"
-          className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950"
+          className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-amber-950"
         >
-          <AlertTriangle
-            className="mt-0.5 h-5 w-5 shrink-0 text-amber-700"
-            aria-hidden="true"
-          />
-          <div className="space-y-1 text-xs leading-relaxed sm:text-sm">
-            <p className="font-semibold">
-              Status kalibrasi: {calBadge?.label}. Hasil simulasi bersifat eksplorasi dan
-              non-operasional.
-            </p>
-            <p className="text-amber-900">{scenario.disclaimer}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">
+              <AlertTriangle
+                className="h-4 w-4 shrink-0 text-amber-700"
+                aria-hidden="true"
+              />
+              <p className="min-w-0 leading-snug">
+                <strong className="font-semibold">Non-operasional ({calBadge?.label}):</strong>{" "}
+                simulasi eksplorasi tanpa data debit/TMA resmi BBWS Citarum (D-11/D-20) dan
+                penampang tanggul (D-21).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowBannerDetail((prev) => !prev)}
+              aria-expanded={showBannerDetail}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700"
+            >
+              {showBannerDetail ? "Tutup detail" : "Lihat detail"}
+              {showBannerDetail ? (
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
           </div>
+          {showBannerDetail && (
+            <p className="mt-2 border-t border-amber-200/80 pt-2 text-xs leading-relaxed text-amber-900">
+              {scenario.disclaimer}
+            </p>
+          )}
         </div>
       )}
 
       {/* Main Asymmetric Workbench: Interactive 2D/3D Canvas (Left) + Inspector & Physical Summary (Right) */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <section className="space-y-3" aria-label="Peta simulasi dan kontrol waktu">
-          {/* Interactive Map Controls Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2.5">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <section className="space-y-2.5" aria-label="Peta simulasi dan kontrol waktu">
+          {/* Interactive Map Controls Bar (1-row on desktop) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2">
             {/* Depth vs Velocity Toggle */}
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Variabel raster">
               <button
                 type="button"
                 onClick={() => setVariable("depth")}
                 aria-pressed={variable === "depth"}
-                className={`inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                   variable === "depth"
                     ? "bg-blue-700 text-white"
                     : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
@@ -322,7 +347,7 @@ export function ScenariosPageClient() {
                 onClick={() => setVariable("velocity")}
                 aria-pressed={variable === "velocity"}
                 disabled={!scenario?.max_velocity_tile_url}
-                className={`inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-50 ${
                   variable === "velocity"
                     ? "bg-blue-700 text-white"
                     : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
@@ -334,11 +359,11 @@ export function ScenariosPageClient() {
             </div>
 
             {/* Opacity + 2D/3D Terrain + Reset Extent */}
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <label
                   htmlFor="scenario-opacity"
-                  className="text-xs font-medium text-slate-600"
+                  className="text-xs font-medium tabular-nums text-slate-600"
                 >
                   Opasitas {Math.round(opacity * 100)}%
                 </label>
@@ -351,7 +376,7 @@ export function ScenariosPageClient() {
                   step={5}
                   value={Math.round(opacity * 100)}
                   onChange={(e) => setOpacity(Number(e.target.value) / 100)}
-                  className="w-24 cursor-pointer accent-blue-700"
+                  className="w-20 cursor-pointer accent-blue-700"
                 />
               </div>
 
@@ -363,7 +388,7 @@ export function ScenariosPageClient() {
                 }}
                 aria-pressed={is3dMode}
                 disabled={!terrainUrl}
-                className={`inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-50 ${
                   is3dMode
                     ? "bg-slate-900 text-white"
                     : "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
@@ -379,7 +404,7 @@ export function ScenariosPageClient() {
                   setSelectedVillageId(null);
                   setResetCounter((c) => c + 1);
                 }}
-                className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 Reset Cakupan

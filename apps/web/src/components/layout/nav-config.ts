@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Bell,
   Box,
+  Building2,
   CloudRain,
   Database,
   Flame,
@@ -26,30 +27,20 @@ export interface NavItem {
 export const PROTOTYPE_NAV_ITEMS: readonly NavItem[] = [
   { href: "/overview", label: "Overview", icon: LayoutDashboard, tier: "prototype" },
   { href: "/map", label: "Map Explorer", icon: Map, tier: "prototype" },
+  { href: "/scenarios", label: "Simulasi 2D/3D", icon: Box, tier: "prototype", badgeText: "2D" },
   { href: "/hotspots", label: "Titik Rawan Genangan", icon: Flame, tier: "prototype" },
+  { href: "/flood-history", label: "Histori Kejadian", icon: History, tier: "prototype" },
+  { href: "/facilities", label: "Verifikasi Fasilitas", icon: Building2, tier: "prototype" },
   { href: "/rainfall", label: "Curah Hujan", icon: CloudRain, tier: "prototype" },
   { href: "/data", label: "Katalog Data", icon: Database, tier: "prototype" },
+  { href: "/admin", label: "Audit & Admin", icon: Settings, tier: "prototype" },
 ];
 
 export const LATER_NAV_ITEMS: readonly NavItem[] = [
   {
-    href: "/scenarios",
-    label: "3D Scenario Viewer",
-    icon: Box,
-    tier: "mvp",
-    badgeText: "MVP",
-  },
-  {
     href: "/flood-detection",
     label: "Deteksi Satelit",
     icon: Satellite,
-    tier: "mvp",
-    badgeText: "MVP",
-  },
-  {
-    href: "/flood-history",
-    label: "Histori Kejadian",
-    icon: History,
     tier: "mvp",
     badgeText: "MVP",
   },
@@ -73,13 +64,6 @@ export const LATER_NAV_ITEMS: readonly NavItem[] = [
     icon: Bell,
     tier: "phase5",
     badgeText: "Nanti",
-  },
-  {
-    href: "/admin",
-    label: "Administrasi",
-    icon: Settings,
-    tier: "mvp",
-    badgeText: "MVP",
   },
 ];
 

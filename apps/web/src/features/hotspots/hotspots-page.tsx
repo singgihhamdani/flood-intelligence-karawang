@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   Building2,
   CheckCircle2,
+  Download,
   ExternalLink,
   Flame,
   History,
@@ -34,7 +35,7 @@ import {
   useHotspots,
   useVillageRanking,
 } from "@/lib/api/queries";
-import { formatNumberId, formatWibDate } from "@/lib/format";
+import { formatEventDateByPrecision, formatNumberId } from "@/lib/format";
 
 const LAND_LABEL_SHORT: Record<string, string> = {
   settlement: "Permukiman",
@@ -42,6 +43,28 @@ const LAND_LABEL_SHORT: Record<string, string> = {
   aquaculture: "Tambak",
   mixed: "Campuran",
   other: "Lainnya",
+};
+
+const EVIDENCE_PROFILE_META: Record<
+  "e1_and_e2" | "e1_only" | "e2_reported_only",
+  { label: string; title: string; variant: "default" | "secondary" | "outline" }
+> = {
+  e1_and_e2: {
+    label: "E1 + E2",
+    title: "Didukung indikasi satelit Sentinel-1 (E1) dan kejadian banjir terverifikasi BPBD (E2).",
+    variant: "default",
+  },
+  e2_reported_only: {
+    label: "E2 Saja (BPBD)",
+    title:
+      "Dilaporkan terverifikasi oleh BPBD tanpa poligon E1 permukiman (blind spot radar perkotaan padat atau genangan cepat surut).",
+    variant: "secondary",
+  },
+  e1_only: {
+    label: "E1 Saja",
+    title: "Baru terindikasi satelit Sentinel-1 (E1), belum ada catatan kejadian BPBD tertaut.",
+    variant: "outline",
+  },
 };
 
 type ActiveTab = "hotspots" | "ranking" | "events";
@@ -86,12 +109,15 @@ export function HotspotsPageClient() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [pageOffset, setPageOffset] = useState<number>(0);
 
-  // Village ranking controls
+  // Village ranking controls (FR-10: balanced E1 satellite + verified E2 BPBD)
   const [rankingScope, setRankingScope] = useState<"settlement_and_mixed" | "all_active">(
     "settlement_and_mixed",
   );
+  const [rankingEvidenceFilter, setRankingEvidenceFilter] = useState<
+    "all" | "e1_and_e2" | "e1_only" | "e2_reported_only"
+  >("all");
   const [rankingSort, setRankingSort] = useState<
-    "buildings" | "population" | "facilities" | "hotspot_area" | "hotspot_count"
+    "buildings" | "population" | "facilities" | "hotspot_area" | "hotspot_count" | "events"
   >("buildings");
   const [rankingDistrictId, setRankingDistrictId] = useState<string>("");
 
@@ -144,9 +170,10 @@ export function HotspotsPageClient() {
     refetch: refetchRanking,
   } = useVillageRanking({
     land_scope: rankingScope,
+    evidence_filter: rankingEvidenceFilter,
     district_id: rankingDistrictId || undefined,
     sort_by: rankingSort,
-    limit: 60,
+    limit: 200,
   });
 
   const {
@@ -220,20 +247,40 @@ export function HotspotsPageClient() {
     <div className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">
       <PageHeader
         title="Titik Rawan Genangan"
-        description="Analisis bukti E1 (Sentinel-1 3 tahun), E2 (laporan kejadian), E3 (HAND/lereng/sungai), review analis ber-audit, dan peringkat desa transparan."
+        description="Analisis bukti E1 (Sentinel-1 Dual-Pol 10 m, 2017-2025), E2 (kejadian banjir terverifikasi BPBD), E3 (FABDEM/lereng/sungai resmi), review analis ber-audit, dan peringkat desa transparan."
         badges={
           <>
             <DataOriginBadge origin="processed" prototypeSource />
-            <Badge variant="outline">v0-prototype · unvalidated</Badge>
+            <Badge variant="outline">v1-candidate · unvalidated</Badge>
           </>
         }
         actions={
-          <Button asChild size="sm" variant="outline">
-            <Link href="/map?layers=karawang-admin-boundaries,karawang-inundation-hotspots">
-              Lihat di Map Explorer
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <a
+                href={`/api/v1/exports/hotspots?format=csv&land_context=${encodeURIComponent(landContext)}${evidenceClass ? `&evidence_class=${encodeURIComponent(evidenceClass)}` : ""}`}
+                download
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>CSV</span>
+              </a>
+            </Button>
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <a
+                href={`/api/v1/exports/hotspots?format=geojson&land_context=${encodeURIComponent(landContext)}${evidenceClass ? `&evidence_class=${encodeURIComponent(evidenceClass)}` : ""}`}
+                download
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>GeoJSON</span>
+              </a>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link href="/map?layers=karawang-admin-boundaries,karawang-inundation-hotspots">
+                Lihat di Map Explorer
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
         }
       />
 
@@ -583,11 +630,12 @@ export function HotspotsPageClient() {
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <CardTitle>Peringkat Desa / Kelurahan Transparan</CardTitle>
+                <CardTitle>Peringkat Desa / Kelurahan Transparan (E1 + E2)</CardTitle>
                 <CardDescription>
-                  Diurutkan berdasarkan indikator mentah (tanpa skor risiko komposit buram). Paparan
-                  dihitung terhadap gabungan (ST_Union) poligon aktif per desa di EPSG:32748 agar
-                  bebas hitung ganda.
+                  Diurutkan berdasarkan indikator mentah tanpa skor risiko komposit. Mencakup desa
+                  dengan titik rawan satelit (E1) sekaligus desa bersejarah banjir terverifikasi
+                  BPBD (E2) agar kawasan permukiman padat yang tertutup blind spot radar C-band
+                  tetap terlihat.
                 </CardDescription>
               </div>
               <DataOriginBadge origin="modeled" prototypeSource />
@@ -600,7 +648,7 @@ export function HotspotsPageClient() {
                 onChange={(e) =>
                   setRankingScope(e.target.value as "settlement_and_mixed" | "all_active")
                 }
-                className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
+                className="h-8 cursor-pointer rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
               >
                 <option value="settlement_and_mixed">
                   Permukiman &amp; Campuran (tanpa sawah murni)
@@ -609,10 +657,28 @@ export function HotspotsPageClient() {
               </select>
 
               <select
+                aria-label="Filter profil bukti peringkat desa"
+                value={rankingEvidenceFilter}
+                onChange={(e) =>
+                  setRankingEvidenceFilter(
+                    e.target.value as "all" | "e1_and_e2" | "e1_only" | "e2_reported_only",
+                  )
+                }
+                className="h-8 cursor-pointer rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
+              >
+                <option value="all">Semua Profil Bukti (E1 + E2)</option>
+                <option value="e1_and_e2">Gabungan Satelit &amp; BPBD (E1 + E2)</option>
+                <option value="e2_reported_only">
+                  Laporan BPBD Saja (E2 / Blind Spot SAR)
+                </option>
+                <option value="e1_only">Indikasi Satelit Saja (E1)</option>
+              </select>
+
+              <select
                 aria-label="Filter kecamatan peringkat desa"
                 value={rankingDistrictId}
                 onChange={(e) => setRankingDistrictId(e.target.value)}
-                className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
+                className="h-8 cursor-pointer rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
               >
                 <option value="">Semua Kecamatan (30)</option>
                 {(districtsRes?.data ?? []).map((d) => (
@@ -628,17 +694,29 @@ export function HotspotsPageClient() {
                 onChange={(e) =>
                   setRankingSort(
                     e.target.value as
-                      "buildings" | "population" | "facilities" | "hotspot_area" | "hotspot_count",
+                      | "buildings"
+                      | "population"
+                      | "facilities"
+                      | "hotspot_area"
+                      | "hotspot_count"
+                      | "events",
                   )
                 }
-                className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
+                className="h-8 cursor-pointer rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
               >
                 <option value="buildings">Urut: Estimasi Bangunan Terpapar</option>
+                <option value="events">Urut: Kejadian Banjir BPBD (E2)</option>
                 <option value="population">Urut: Estimasi Penduduk Terpapar</option>
                 <option value="facilities">Urut: Fasilitas Kritis Terpapar</option>
                 <option value="hotspot_area">Urut: Luas Titik Rawan (ha)</option>
-                <option value="hotspot_count">Urut: Jumlah Titik Rawan</option>
+                <option value="hotspot_count">Urut: Jumlah Titik Rawan (E1)</option>
               </select>
+
+              {rankingRes && (
+                <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+                  {formatNumberId(rankingRes.meta.total, 0)} desa tercakup
+                </span>
+              )}
             </div>
           </CardHeader>
 
@@ -655,7 +733,7 @@ export function HotspotsPageClient() {
               <DataStateBoundary
                 state="empty"
                 title="Belum ada desa pada filter ini"
-                description="Ubah filter kecamatan atau cakupan konteks lahan."
+                description="Ubah filter kecamatan, profil bukti, atau cakupan konteks lahan."
               />
             ) : (
               <div className="overflow-x-auto">
@@ -665,63 +743,101 @@ export function HotspotsPageClient() {
                       <th className="px-2.5 py-2 font-medium">#</th>
                       <th className="px-2.5 py-2 font-medium">Desa / Kelurahan</th>
                       <th className="px-2.5 py-2 font-medium">Kecamatan</th>
-                      <th className="px-2.5 py-2 text-right font-medium">Titik Rawan</th>
+                      <th className="px-2.5 py-2 font-medium">Profil Bukti</th>
+                      <th className="px-2.5 py-2 text-right font-medium whitespace-nowrap">
+                        Kejadian BPBD (E2)
+                      </th>
+                      <th className="px-2.5 py-2 text-right font-medium whitespace-nowrap">
+                        Titik Rawan (E1)
+                      </th>
                       <th className="px-2.5 py-2 text-right font-medium">Luas (ha)</th>
-                      <th className="px-2.5 py-2 text-right font-medium">Est. Bangunan</th>
-                      <th className="px-2.5 py-2 text-right font-medium">Est. Penduduk</th>
-                      <th className="px-2.5 py-2 text-right font-medium">Fasilitas OSM</th>
+                      <th className="px-2.5 py-2 text-right font-medium whitespace-nowrap">
+                        Est. Bangunan
+                      </th>
+                      <th className="px-2.5 py-2 text-right font-medium whitespace-nowrap">
+                        Est. Penduduk
+                      </th>
+                      <th className="px-2.5 py-2 text-right font-medium">Fasilitas</th>
                       <th className="px-2.5 py-2 text-right font-medium">Peta</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/70">
-                    {rankingRes.data.map((v) => (
-                      <tr key={v.admin_area_id} className="hover:bg-surface/40">
-                        <td className="px-2.5 py-2 text-muted-foreground tabular-nums">{v.rank}</td>
-                        <td className="px-2.5 py-2 font-medium text-foreground">
-                          {v.village_name}
-                        </td>
-                        <td className="px-2.5 py-2 text-muted-foreground">{v.district_name}</td>
-                        <td className="px-2.5 py-2 text-right tabular-nums">
-                          {formatNumberId(v.hotspot_count, 0)}
-                          {v.confirmed_count > 0 && (
-                            <span className="ml-1 text-[10px] text-danger">
-                              ({v.confirmed_count} konf.)
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-2.5 py-2 text-right tabular-nums">
-                          {formatNumberId(v.hotspot_area_ha, 2)}
-                        </td>
-                        <td className="px-2.5 py-2 text-right font-medium text-foreground tabular-nums">
-                          {v.exposed_buildings !== null
-                            ? formatNumberId(v.exposed_buildings, 0)
-                            : "—"}
-                        </td>
-                        <td className="px-2.5 py-2 text-right tabular-nums">
-                          {v.exposed_population !== null
-                            ? `${formatNumberId(v.exposed_population, 0)} jiwa`
-                            : "—"}
-                        </td>
-                        <td className="px-2.5 py-2 text-right tabular-nums">
-                          {v.exposed_facilities !== null
-                            ? formatNumberId(v.exposed_facilities, 0)
-                            : "—"}
-                        </td>
-                        <td className="px-2.5 py-2 text-right">
-                          {v.bbox && (
-                            <Button asChild size="sm" variant="ghost" className="h-7 px-2 text-xs">
-                              <Link
-                                href={`/map?bbox=${v.bbox.join(",")}&mode=3d&layers=karawang-admin-boundaries,karawang-inundation-hotspots,karawang-buildings-openbuildings`}
-                                aria-label={`Terbang ke Desa ${v.village_name} di Peta 3D`}
-                              >
-                                Terbang
-                                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                              </Link>
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                    {rankingRes.data.map((v) => {
+                      const profMeta =
+                        EVIDENCE_PROFILE_META[v.evidence_profile] ?? EVIDENCE_PROFILE_META.e1_only;
+                      const mapLayers =
+                        v.evidence_profile === "e2_reported_only"
+                          ? "karawang-admin-boundaries,karawang-flood-events,karawang-inundation-hotspots"
+                          : "karawang-admin-boundaries,karawang-inundation-hotspots,karawang-buildings-openbuildings,karawang-flood-events";
+                      return (
+                        <tr key={v.admin_area_id} className="hover:bg-surface/40">
+                          <td className="px-2.5 py-2 text-muted-foreground tabular-nums">
+                            {v.rank}
+                          </td>
+                          <td className="px-2.5 py-2 font-medium text-foreground">
+                            {v.village_name}
+                          </td>
+                          <td className="px-2.5 py-2 text-muted-foreground">{v.district_name}</td>
+                          <td className="px-2.5 py-2">
+                            <Badge
+                              variant={profMeta.variant}
+                              title={profMeta.title}
+                              className="whitespace-nowrap text-[10px]"
+                            >
+                              {profMeta.label}
+                            </Badge>
+                          </td>
+                          <td className="px-2.5 py-2 text-right font-medium tabular-nums">
+                            {v.verified_event_count > 0 ? (
+                              <span className="text-foreground">
+                                {formatNumberId(v.verified_event_count, 0)}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">0</span>
+                            )}
+                          </td>
+                          <td className="px-2.5 py-2 text-right tabular-nums">
+                            {formatNumberId(v.hotspot_count, 0)}
+                            {v.confirmed_count > 0 && (
+                              <span className="ml-1 text-[10px] text-danger">
+                                ({v.confirmed_count} konf.)
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-2.5 py-2 text-right tabular-nums">
+                            {v.hotspot_count > 0 ? formatNumberId(v.hotspot_area_ha, 2) : "-"}
+                          </td>
+                          <td className="px-2.5 py-2 text-right font-medium text-foreground tabular-nums">
+                            {v.exposed_buildings !== null
+                              ? formatNumberId(v.exposed_buildings, 0)
+                              : "-"}
+                          </td>
+                          <td className="px-2.5 py-2 text-right tabular-nums">
+                            {v.exposed_population !== null
+                              ? `${formatNumberId(v.exposed_population, 0)} jiwa`
+                              : "-"}
+                          </td>
+                          <td className="px-2.5 py-2 text-right tabular-nums">
+                            {v.exposed_facilities !== null
+                              ? formatNumberId(v.exposed_facilities, 0)
+                              : "-"}
+                          </td>
+                          <td className="px-2.5 py-2 text-right">
+                            {v.bbox && (
+                              <Button asChild size="sm" variant="ghost" className="h-7 px-2 text-xs">
+                                <Link
+                                  href={`/map?bbox=${v.bbox.join(",")}&mode=3d&layers=${mapLayers}&focusLayer=karawang-admin-boundaries&focusId=${encodeURIComponent(v.admin_area_id)}`}
+                                  aria-label={`Lihat Desa ${v.village_name} di Peta 3D`}
+                                >
+                                  Lihat di Peta
+                                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                </Link>
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1053,8 +1169,8 @@ export function HotspotsPageClient() {
                           </Badge>
                         </div>
                         <div className="text-[11px] text-muted-foreground">
-                          {formatWibDate(ev.event_start)} · Sumber: {ev.source_type.toUpperCase()} (
-                          {ev.source_reference})
+                          {formatEventDateByPrecision(ev.event_start, ev.time_precision)} · Sumber:{" "}
+                          {ev.source_type.toUpperCase()} ({ev.source_reference})
                           {ev.reported_depth_cm !== null
                             ? ` · Kedalaman dilaporkan: ${ev.reported_depth_cm} cm`
                             : ""}
@@ -1078,8 +1194,8 @@ export function HotspotsPageClient() {
       )}
 
       <SourceFootnote
-        source="Olahan arsip Sentinel-1 (N4–N5, v0-prototype), HAND MERIT Hydro, Copernicus GLO-30, Open Buildings v3, WorldPop 100 m (2020), OSM."
-        period="Arsip Sentinel-1 3 tahun (baseline musiman 2017–2023)"
+        source="Gabungan data resmi Pemkab Karawang/BIG/RTRW 2025/BPBD (batas desa, sungai/irigasi/drainase, konteks sawah/tambak, 301 kejadian banjir) & data satelit/publik (Sentinel-1 N4–N5, HAND MERIT Hydro, Copernicus GLO-30, Open Buildings v3, WorldPop 100 m, pelengkap OSM)."
+        period="Arsip Sentinel-1 3 tahun (baseline musiman 2017–2023) & arsip BPBD 2023–2025"
         limitations="Titik rawan genangan adalah indikasi berbasis bukti historis — bukan probabilitas banjir, bukan peta resmi BPBD, dan tidak memuat prediksi kedalaman atau lead time."
       />
     </div>

@@ -47,6 +47,7 @@ def get_overview(
     hs_confirmed_non_crop = 0
     hs_sat_non_crop = 0
     hs_cropland_active = 0
+    hs_aquaculture_active = 0
     hs_pending_non_crop = 0
     hs_pending_all = 0
     hs_period_label: str | None = None
@@ -100,21 +101,29 @@ def get_overview(
                             COUNT(*) AS total_in_region,
                             COUNT(*) FILTER (
                                 WHERE review_status != 'rejected'
-                                  AND land_context != 'cropland'
                                   AND evidence_class = 'confirmed'
                             ) AS confirmed_sm,
                             COUNT(*) FILTER (
                                 WHERE review_status != 'rejected'
-                                  AND land_context != 'cropland'
+                                  AND land_context NOT IN ('cropland', 'aquaculture')
                                   AND evidence_class = 'satellite_indicated'
                             ) AS sat_sm,
                             COUNT(*) FILTER (
                                 WHERE review_status != 'rejected'
                                   AND land_context = 'cropland'
+                                  AND evidence_class != 'confirmed'
                             ) AS cropland_active,
                             COUNT(*) FILTER (
+                                WHERE review_status != 'rejected'
+                                  AND land_context = 'aquaculture'
+                                  AND evidence_class != 'confirmed'
+                            ) AS aquaculture_active,
+                            COUNT(*) FILTER (
                                 WHERE review_status IN ('unreviewed', 'under_review')
-                                  AND land_context != 'cropland'
+                                  AND (
+                                      land_context NOT IN ('cropland', 'aquaculture')
+                                      OR evidence_class = 'confirmed'
+                                  )
                             ) AS pending_sm,
                             COUNT(*) FILTER (
                                 WHERE review_status IN ('unreviewed', 'under_review')
@@ -139,6 +148,7 @@ def get_overview(
                 hs_confirmed_non_crop = int(hs_row["confirmed_sm"] or 0)
                 hs_sat_non_crop = int(hs_row["sat_sm"] or 0)
                 hs_cropland_active = int(hs_row["cropland_active"] or 0)
+                hs_aquaculture_active = int(hs_row["aquaculture_active"] or 0)
                 hs_pending_non_crop = int(hs_row["pending_sm"] or 0)
                 hs_pending_all = int(hs_row["pending_all"] or 0)
                 if hs_row["min_first"] and hs_row["max_last"]:
@@ -244,8 +254,8 @@ def get_overview(
                 if isinstance(ev_row["max_upd"], datetime):
                     events_updated_iso = ev_row["max_upd"].isoformat()
 
-            # 5. Top 5 villages (settlement & mixed active hotspots, transparent metrics)
-            if hs_total_in_region > 0:
+            # 5. Top 5 villages (E1 settlement/mixed + verified E2 BPBD balanced per FR-10)
+            if hs_total_in_region > 0 or events_count > 0:
                 v_rows = (
                     db.execute(
                         text(
@@ -272,15 +282,41 @@ def get_overview(
                                   AND h.is_current = true
                                   AND h.within_region = true
                                   AND h.review_status != 'rejected'
-                                  AND h.land_context != 'cropland'
+                                  AND (
+                                      h.land_context NOT IN ('cropland', 'aquaculture')
+                                      OR h.evidence_class = 'confirmed'
+                                  )
                                 GROUP BY ha.admin_area_id
+                            ),
+                            ev AS (
+                                SELECT
+                                    fea.admin_area_id,
+                                    COUNT(DISTINCT fe.id)::int AS verified_event_count
+                                FROM public.flood_event_areas fea
+                                JOIN public.flood_events fe ON fe.id = fea.flood_event_id
+                                JOIN public.regions r ON r.id = fe.region_id
+                                WHERE r.code = :region_code
+                                  AND fe.is_demo = false
+                                  AND fe.verification_status = 'verified'
+                                GROUP BY fea.admin_area_id
+                            ),
+                            combined AS (
+                                SELECT
+                                    COALESCE(hs.admin_area_id, ev.admin_area_id) AS admin_area_id,
+                                    COALESCE(hs.hotspot_count, 0)::int AS hotspot_count,
+                                    COALESCE(hs.hotspot_area_m2, 0.0) AS hotspot_area_m2,
+                                    COALESCE(ev.verified_event_count, 0)::int
+                                        AS verified_event_count
+                                FROM hs
+                                FULL OUTER JOIN ev ON ev.admin_area_id = hs.admin_area_id
                             )
                             SELECT
                                 v.id AS area_id,
                                 v.name AS village_name,
-                                COALESCE(d.name, '—') AS district_name,
-                                hs.hotspot_count,
-                                hs.hotspot_area_m2,
+                                COALESCE(d.name, '-') AS district_name,
+                                c.hotspot_count,
+                                c.hotspot_area_m2,
+                                c.verified_event_count,
                                 er_bldg.value AS exp_bldg,
                                 er_pop.value AS exp_pop,
                                 er_fac.value AS exp_fac,
@@ -288,8 +324,8 @@ def get_overview(
                                     ST_XMin(v.geom), ST_YMin(v.geom),
                                     ST_XMax(v.geom), ST_YMax(v.geom)
                                 ] AS bbox
-                            FROM hs
-                            JOIN public.administrative_areas v ON v.id = hs.admin_area_id
+                            FROM combined c
+                            JOIN public.administrative_areas v ON v.id = c.admin_area_id
                             LEFT JOIN public.administrative_areas d ON d.id = v.parent_id
                             LEFT JOIN public.exposure_results er_bldg
                               ON er_bldg.analysis_run_id = (SELECT id FROM latest_exp_run)
@@ -307,7 +343,10 @@ def get_overview(
                              AND er_fac.land_scope = 'settlement_and_mixed'
                              AND er_fac.exposure_type = 'facilities'
                             WHERE v.level = 'village' AND v.is_current = true
-                            ORDER BY COALESCE(er_bldg.value, 0) DESC, hs.hotspot_area_m2 DESC
+                            ORDER BY
+                                COALESCE(er_bldg.value, 0) DESC,
+                                c.verified_event_count DESC,
+                                c.hotspot_area_m2 DESC
                             LIMIT 5
                             """
                         ),
@@ -317,13 +356,24 @@ def get_overview(
                     .all()
                 )
                 for vr in v_rows:
+                    hs_cnt = int(vr["hotspot_count"])
+                    ev_cnt = int(vr["verified_event_count"])
+                    v_profile: Literal["e1_and_e2", "e1_only", "e2_reported_only"] = (
+                        "e1_and_e2"
+                        if hs_cnt > 0 and ev_cnt > 0
+                        else "e2_reported_only"
+                        if ev_cnt > 0
+                        else "e1_only"
+                    )
                     top_villages_items.append(
                         OverviewVillageRankItem(
                             area_id=str(vr["area_id"]),
                             village_name=str(vr["village_name"]),
                             district_name=str(vr["district_name"]),
-                            hotspot_count=int(vr["hotspot_count"]),
+                            hotspot_count=hs_cnt,
                             hotspot_area_ha=round(float(vr["hotspot_area_m2"]) / 10000.0, 2),
+                            verified_event_count=ev_cnt,
+                            evidence_profile=v_profile,
                             exposed_buildings=(
                                 int(round(float(vr["exp_bldg"])))
                                 if vr["exp_bldg"] is not None
@@ -362,7 +412,7 @@ def get_overview(
             value=hs_confirmed_non_crop if hs_total_in_region > 0 else None,
             unit="lokasi",
             period=hs_period_label,
-            source="Permukiman & Campuran (E1+E2 / review analis)",
+            source="Terverifikasi E1+E2 (BPBD) / review analis",
             data_origin="processed" if hs_total_in_region > 0 else None,
             prototype_source=True,
             updated_at=hs_updated_iso,
@@ -378,7 +428,8 @@ def get_overview(
             unit="lokasi",
             period=hs_period_label,
             source=(
-                f"Sentinel-1 E1 (+ {hs_cropland_active:,} sawah terpisah)"
+                f"Sentinel-1 E1 (+ {hs_cropland_active:,} sawah, "
+                f"{hs_aquaculture_active:,} tambak terpisah)"
                 if hs_total_in_region > 0
                 else None
             ),
@@ -428,9 +479,9 @@ def get_overview(
             value=events_count if events_count > 0 else None,
             unit="kejadian",
             period="Arsip & input analis" if events_count > 0 else None,
-            source="BNPB DIBI / input manual analis" if events_count > 0 else None,
+            source="BPBD Kab. Karawang / input manual analis" if events_count > 0 else None,
             data_origin="reported" if events_count > 0 else None,
-            prototype_source=True,
+            prototype_source=False,
             updated_at=events_updated_iso,
             unavailable_reason=(
                 None
@@ -453,9 +504,13 @@ def get_overview(
             ),
             prototype_mode=settings.app_env != "production",
             prototype_notice=(
-                "Mode Prototype (v0-prototype, unvalidated) — seluruh angka bersumber dari data "
-                "impor Karawang (HDX, HydroBASINS, Copernicus, MERIT, CHIRPS, Sentinel-1, Open "
-                "Buildings, WorldPop, OSM). Tanpa angka kedalaman, lead time, atau probabilitas."
+                "Mode Prototype Hibrida (v1-candidate, unvalidated): menggabungkan data resmi "
+                "Pemkab Karawang, BIG, RTRW 2025, dan BPBD (batas 309 desa, 5.674 segmen "
+                "sungai/irigasi/drainase, konteks sawah/tambak, 301 kejadian banjir) dengan "
+                "data satelit dan publik (Sentinel-1 Dual-Pol 10 m 2017-2025, CHIRPS V3 "
+                "2017-2026, FABDEM 30 m Bare-Earth, MERIT HAND, HydroBASINS, Open Buildings, "
+                "WorldPop, dan pelengkap OSM). Tanpa angka kedalaman prediksi, lead time, "
+                "atau probabilitas."
             ),
             freshness=OverviewFreshness(
                 status=freshness_status,

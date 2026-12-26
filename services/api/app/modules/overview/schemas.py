@@ -54,6 +54,8 @@ class OverviewVillageRankItem(BaseModel):
     district_name: str
     hotspot_count: int
     hotspot_area_ha: float | None = None
+    verified_event_count: int = 0
+    evidence_profile: Literal["e1_and_e2", "e1_only", "e2_reported_only"] = "e1_only"
     exposed_buildings: int | None = None
     exposed_population: float | None = None
     exposed_facilities: int | None = None

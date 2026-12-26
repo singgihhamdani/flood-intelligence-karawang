@@ -42,12 +42,12 @@ function SidebarLink({
       aria-current={active ? "page" : undefined}
       title={collapsed ? item.label : undefined}
       className={cn(
-        "group flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors",
+        "group relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors duration-150",
         active
-          ? "bg-accent text-accent-foreground"
+          ? "bg-primary/[0.08] font-semibold text-primary"
           : item.tier === "prototype"
-            ? "text-foreground hover:bg-muted/80"
-            : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+            ? "font-medium text-foreground/85 hover:bg-surface hover:text-foreground"
+            : "font-medium text-muted-foreground hover:bg-surface hover:text-foreground",
         collapsed && "justify-center px-2",
       )}
     >
@@ -98,10 +98,15 @@ export function AppSidebar({
     const isCompact = collapsed && !isMobile;
 
     return (
-      <div className="flex h-full flex-col border-r border-border bg-surface">
+      <div
+        className={cn(
+          "flex h-full flex-col border-r border-border/75 transition-colors duration-150",
+          isCompact ? "bg-surface/80" : "bg-background",
+        )}
+      >
         <div
           className={cn(
-            "flex h-11 shrink-0 items-center justify-between border-b border-border px-3",
+            "flex h-12 shrink-0 items-center justify-between border-b border-border/60 px-3",
             isCompact && "justify-center px-2",
           )}
         >
@@ -245,7 +250,7 @@ export function AppSidebar({
     <>
       <aside
         className={cn(
-          "hidden shrink-0 transition-[width] duration-150 md:block",
+          "hidden shrink-0 transition-[width] duration-200 ease-out md:block",
           collapsed ? "w-14" : "w-56",
         )}
       >

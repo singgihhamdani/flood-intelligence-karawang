@@ -11,6 +11,7 @@ from app.core.responses import PaginatedResponse, PaginationMeta
 from app.modules.audit.models import AuditLog
 from app.modules.audit.schemas import AuditLogOut
 from app.modules.auth.dependencies import require_permission
+from app.modules.auth.models import User
 from app.modules.auth.permissions import Permission
 from app.modules.auth.service import AuthenticatedPrincipal
 
@@ -27,7 +28,9 @@ def list_audit_logs(
     db: Session = Depends(get_db),
 ) -> PaginatedResponse[AuditLogOut]:
     """Return paginated immutable audit log entries (admin-only)."""
-    stmt = select(AuditLog)
+    stmt = select(AuditLog, User.full_name, User.email).outerjoin(
+        User, User.id == AuditLog.actor_user_id
+    )
     count_stmt = select(func.count()).select_from(AuditLog)
     if action:
         stmt = stmt.where(AuditLog.action == action)
@@ -38,24 +41,24 @@ def list_audit_logs(
 
     total = int(db.execute(count_stmt).scalar_one())
     rows = (
-        db.execute(stmt.order_by(AuditLog.occurred_at.desc()).limit(limit).offset(offset))
-        .scalars()
-        .all()
+        db.execute(stmt.order_by(AuditLog.occurred_at.desc()).limit(limit).offset(offset)).all()
     )
     return PaginatedResponse(
         data=[
             AuditLogOut(
-                id=row.id,
-                occurred_at=row.occurred_at,
-                actor_user_id=row.actor_user_id,
-                action=row.action,
-                entity_type=row.entity_type,
-                entity_id=row.entity_id,
-                request_id=row.request_id,
-                ip_address=str(row.ip_address) if row.ip_address is not None else None,
-                details=row.details,
+                id=log.id,
+                occurred_at=log.occurred_at,
+                actor_user_id=log.actor_user_id,
+                actor_name=full_name,
+                actor_email=email,
+                action=log.action,
+                entity_type=log.entity_type,
+                entity_id=log.entity_id,
+                request_id=log.request_id,
+                ip_address=str(log.ip_address) if log.ip_address is not None else None,
+                details=log.details,
             )
-            for row in rows
+            for log, full_name, email in rows
         ],
         meta=PaginationMeta(total=total, limit=limit, offset=offset),
     )

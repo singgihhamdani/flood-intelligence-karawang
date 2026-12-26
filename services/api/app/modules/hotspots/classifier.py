@@ -141,15 +141,24 @@ def classify_land_context(
     frac_cropland: float = 0.0,
     frac_aquaculture: float = 0.0,
     frac_other: float = 0.0,
+    exposed_buildings_count: int = 0,
 ) -> LandContext:
-    """Classify dominant land context while prioritizing settlement exposure visibility."""
+    """Classify dominant land context while prioritizing settlement exposure visibility.
+
+    Large contiguous floodplain polygons (e.g. paddy plain touching a village edge) may
+    have low settlement area ratio (< 0.25) despite physically inundating >= 10 buildings;
+    those are rescued into 'mixed' so residential exposure is never hidden as pure cropland.
+    """
     fs = max(0.0, float(frac_settlement or 0.0))
     fc = max(0.0, float(frac_cropland or 0.0))
     fa = max(0.0, float(frac_aquaculture or 0.0))
     fo = max(0.0, float(frac_other or 0.0))
+    bldgs = max(0, int(exposed_buildings_count or 0))
 
     if fs >= 0.25:
         return "settlement"
+    if bldgs >= 10 and (fa >= 0.30 or fc >= 0.50):
+        return "mixed"
     if fa >= 0.30:
         return "aquaculture"
     if fc >= 0.50:

@@ -25,6 +25,7 @@ from app.modules.jobs.models import ProcessingJob, ProcessingLog
 from app.modules.rainfall.models import RainfallObservation
 from app.modules.reference.models import Building, CriticalFacility, PopulationGrid, River
 from app.modules.regions.models import Region
+from app.modules.scenarios.models import FloodScenario, FloodScenarioFrame
 
 __all__ = [
     "AdministrativeArea",
@@ -40,6 +41,8 @@ __all__ = [
     "ExposureResult",
     "FloodEvent",
     "FloodEventArea",
+    "FloodScenario",
+    "FloodScenarioFrame",
     "HydrologicalUnit",
     "InundationHotspot",
     "InundationHotspotArea",

@@ -38,6 +38,7 @@ from app.modules.hotspots.schemas import (
     HotspotSummaryOut,
     LandContext,
     ReviewStatus,
+    VillageEvidenceProfile,
     VillageRankingItemOut,
 )
 
@@ -262,6 +263,7 @@ def _load_hotspot_detail(db: Session, hotspot_id: UUID) -> HotspotDetailOut:
                     he.flood_event_id,
                     fe.title AS event_title,
                     fe.event_start,
+                    fe.time_precision,
                     fe.location_precision,
                     fe.verification_status,
                     fe.source_reference,
@@ -285,6 +287,7 @@ def _load_hotspot_detail(db: Session, hotspot_id: UUID) -> HotspotDetailOut:
             flood_event_id=str(e["flood_event_id"]) if e["flood_event_id"] else None,
             event_title=e["event_title"],
             event_start=e["event_start"].isoformat() if e["event_start"] else None,
+            time_precision=e["time_precision"],
             location_precision=e["location_precision"],
             verification_status=e["verification_status"],
             source_reference=e["source_reference"],
@@ -412,8 +415,9 @@ def get_hotspot_summary(
             active_total += cnt
             by_ev[ev] = by_ev.get(ev, 0) + cnt
             by_lc[lc] = by_lc.get(lc, 0) + cnt
-            if lc == "cropland":
-                cropland_active += cnt
+            if lc in {"cropland", "aquaculture"} and ev != "confirmed":
+                if lc == "cropland":
+                    cropland_active += cnt
             else:
                 settlement_mixed_active += cnt
 
@@ -440,26 +444,54 @@ def get_village_ranking(
     land_scope: Literal["settlement_and_mixed", "all_active"] = Query(
         default="settlement_and_mixed"
     ),
+    evidence_filter: Literal["all", "e1_and_e2", "e1_only", "e2_reported_only"] = Query(
+        default="all"
+    ),
     district_id: UUID | None = Query(default=None),
     sort_by: Literal[
-        "buildings", "population", "facilities", "hotspot_area", "hotspot_count"
+        "buildings", "population", "facilities", "hotspot_area", "hotspot_count", "events"
     ] = Query(default="buildings"),
     limit: int = Query(default=50, ge=1, le=350),
     offset: int = Query(default=0, ge=0),
     _principal: AuthenticatedPrincipal | None = Depends(require_internal_read_access),
     db: Session = Depends(get_db),
 ) -> PaginatedResponse[VillageRankingItemOut]:
-    """Transparent multi-metric village ranking (NO composite risk score per PROTOTYPE_PLAN §1)."""
+    """Transparent E1+E2 balanced village ranking (FR-10, ADR-039; no composite risk score)."""
     region_code = request.app.state.region_config.code
-    land_filter = "AND h.land_context != 'cropland'" if land_scope == "settlement_and_mixed" else ""
+    land_filter = (
+        "AND (h.land_context NOT IN ('cropland', 'aquaculture') OR h.evidence_class = 'confirmed')"
+        if land_scope == "settlement_and_mixed"
+        else ""
+    )
     district_filter = "AND v.parent_id = :district_id" if district_id is not None else ""
+    evidence_clause = {
+        "all": "",
+        "e1_and_e2": "AND c.hotspot_count > 0 AND c.verified_event_count > 0",
+        "e1_only": "AND c.hotspot_count > 0 AND c.verified_event_count = 0",
+        "e2_reported_only": "AND c.hotspot_count = 0 AND c.verified_event_count > 0",
+    }[evidence_filter]
 
     order_expr = {
-        "buildings": "COALESCE(er_bldg.value, 0) DESC, hs.hotspot_area_m2 DESC",
-        "population": "COALESCE(er_pop.value, 0) DESC, hs.hotspot_area_m2 DESC",
-        "facilities": "COALESCE(er_fac.value, 0) DESC, COALESCE(er_bldg.value, 0) DESC",
-        "hotspot_area": "hs.hotspot_area_m2 DESC, COALESCE(er_bldg.value, 0) DESC",
-        "hotspot_count": "hs.hotspot_count DESC, COALESCE(er_bldg.value, 0) DESC",
+        "buildings": (
+            "COALESCE(er_bldg.value, 0) DESC, c.verified_event_count DESC, c.hotspot_area_m2 DESC"
+        ),
+        "population": (
+            "COALESCE(er_pop.value, 0) DESC, c.verified_event_count DESC, c.hotspot_area_m2 DESC"
+        ),
+        "facilities": (
+            "COALESCE(er_fac.value, 0) DESC, COALESCE(er_bldg.value, 0) DESC, "
+            "c.verified_event_count DESC"
+        ),
+        "hotspot_area": (
+            "c.hotspot_area_m2 DESC, COALESCE(er_bldg.value, 0) DESC, c.verified_event_count DESC"
+        ),
+        "hotspot_count": (
+            "c.hotspot_count DESC, c.verified_event_count DESC, COALESCE(er_bldg.value, 0) DESC"
+        ),
+        "events": (
+            "c.verified_event_count DESC, c.precise_event_count DESC, "
+            "COALESCE(er_bldg.value, 0) DESC, c.hotspot_area_m2 DESC"
+        ),
     }[sort_by]
 
     params: dict[str, Any] = {
@@ -498,6 +530,34 @@ def get_village_ranking(
               AND h.review_status != 'rejected'
               {land_filter}
             GROUP BY ha.admin_area_id
+        ),
+        ev AS (
+            SELECT
+                fea.admin_area_id,
+                COUNT(DISTINCT fe.id)::int AS verified_event_count,
+                COUNT(DISTINCT fe.id) FILTER (
+                    WHERE fe.location_precision IN ('exact', 'street', 'approximate')
+                )::int AS precise_event_count,
+                MAX(fe.event_start) FILTER (WHERE fe.time_precision != 'unknown') AS latest_event_at
+            FROM public.flood_event_areas fea
+            JOIN public.flood_events fe ON fe.id = fea.flood_event_id
+            JOIN public.regions r ON r.id = fe.region_id
+            WHERE r.code = :region_code
+              AND fe.is_demo = false
+              AND fe.verification_status = 'verified'
+            GROUP BY fea.admin_area_id
+        ),
+        combined AS (
+            SELECT
+                COALESCE(hs.admin_area_id, ev.admin_area_id) AS admin_area_id,
+                COALESCE(hs.hotspot_count, 0)::int AS hotspot_count,
+                COALESCE(hs.confirmed_count, 0)::int AS confirmed_count,
+                COALESCE(hs.hotspot_area_m2, 0.0) AS hotspot_area_m2,
+                COALESCE(ev.verified_event_count, 0)::int AS verified_event_count,
+                COALESCE(ev.precise_event_count, 0)::int AS precise_event_count,
+                ev.latest_event_at
+            FROM hs
+            FULL OUTER JOIN ev ON ev.admin_area_id = hs.admin_area_id
         )
     """
 
@@ -507,10 +567,11 @@ def get_village_ranking(
                 f"""
                 {base_cte}
                 SELECT COUNT(*)
-                FROM hs
-                JOIN public.administrative_areas v ON v.id = hs.admin_area_id
+                FROM combined c
+                JOIN public.administrative_areas v ON v.id = c.admin_area_id
                 WHERE v.level = 'village' AND v.is_current = true
                 {district_filter}
+                {evidence_clause}
                 """
             ),
             params,
@@ -527,15 +588,18 @@ def get_village_ranking(
                     v.code AS village_code,
                     v.name AS village_name,
                     d.id AS district_id,
-                    COALESCE(d.name, '—') AS district_name,
+                    COALESCE(d.name, '-') AS district_name,
                     v.area_m2 AS village_area_m2,
                     ARRAY[
                         ST_XMin(v.geom), ST_YMin(v.geom),
                         ST_XMax(v.geom), ST_YMax(v.geom)
                     ] AS bbox,
-                    hs.hotspot_count,
-                    hs.confirmed_count,
-                    hs.hotspot_area_m2,
+                    c.hotspot_count,
+                    c.confirmed_count,
+                    c.hotspot_area_m2,
+                    c.verified_event_count,
+                    c.precise_event_count,
+                    c.latest_event_at,
                     er_bldg.value AS exp_bldg,
                     er_bldg.total_in_area AS tot_bldg,
                     er_barea.value AS exp_barea,
@@ -543,8 +607,8 @@ def get_village_ranking(
                     er_pop.total_in_area AS tot_pop,
                     er_fac.value AS exp_fac,
                     er_fac.total_in_area AS tot_fac
-                FROM hs
-                JOIN public.administrative_areas v ON v.id = hs.admin_area_id
+                FROM combined c
+                JOIN public.administrative_areas v ON v.id = c.admin_area_id
                 LEFT JOIN public.administrative_areas d ON d.id = v.parent_id
                 LEFT JOIN public.exposure_results er_bldg
                   ON er_bldg.analysis_run_id = (SELECT id FROM latest_exp_run)
@@ -568,6 +632,7 @@ def get_village_ranking(
                  AND er_fac.exposure_type = 'facilities'
                 WHERE v.level = 'village' AND v.is_current = true
                 {district_filter}
+                {evidence_clause}
                 ORDER BY {order_expr}, v.name ASC
                 LIMIT :limit OFFSET :offset
                 """
@@ -578,45 +643,65 @@ def get_village_ranking(
         .all()
     )
 
-    items = [
-        VillageRankingItemOut(
-            rank=offset + idx,
-            admin_area_id=str(r["admin_area_id"]),
-            village_code=str(r["village_code"]),
-            village_name=str(r["village_name"]),
-            district_id=str(r["district_id"]) if r["district_id"] else None,
-            district_name=str(r["district_name"]),
-            village_area_km2=(
-                round(float(r["village_area_m2"]) / 1_000_000.0, 2)
-                if r["village_area_m2"] is not None
-                else None
-            ),
-            bbox=[round(float(v), 5) for v in r["bbox"]] if r["bbox"] else None,
-            hotspot_count=int(r["hotspot_count"]),
-            confirmed_count=int(r["confirmed_count"]),
-            hotspot_area_ha=round(float(r["hotspot_area_m2"]) / 10000.0, 2),
-            exposed_buildings=int(round(float(r["exp_bldg"])))
-            if r["exp_bldg"] is not None
-            else None,
-            total_buildings_in_village=(
-                int(round(float(r["tot_bldg"]))) if r["tot_bldg"] is not None else None
-            ),
-            exposed_building_area_m2=(
-                round(float(r["exp_barea"]), 1) if r["exp_barea"] is not None else None
-            ),
-            exposed_population=round(float(r["exp_pop"]), 1) if r["exp_pop"] is not None else None,
-            total_population_in_village=(
-                round(float(r["tot_pop"]), 1) if r["tot_pop"] is not None else None
-            ),
-            exposed_facilities=int(round(float(r["exp_fac"])))
-            if r["exp_fac"] is not None
-            else None,
-            total_facilities_in_village=(
-                int(round(float(r["tot_fac"]))) if r["tot_fac"] is not None else None
-            ),
+    items: list[VillageRankingItemOut] = []
+    for idx, r in enumerate(rows, start=1):
+        hs_cnt = int(r["hotspot_count"])
+        ev_cnt = int(r["verified_event_count"])
+        profile: VillageEvidenceProfile = (
+            "e1_and_e2"
+            if hs_cnt > 0 and ev_cnt > 0
+            else "e2_reported_only"
+            if ev_cnt > 0
+            else "e1_only"
         )
-        for idx, r in enumerate(rows, start=1)
-    ]
+        items.append(
+            VillageRankingItemOut(
+                rank=offset + idx,
+                admin_area_id=str(r["admin_area_id"]),
+                village_code=str(r["village_code"]),
+                village_name=str(r["village_name"]),
+                district_id=str(r["district_id"]) if r["district_id"] else None,
+                district_name=str(r["district_name"]),
+                village_area_km2=(
+                    round(float(r["village_area_m2"]) / 1_000_000.0, 2)
+                    if r["village_area_m2"] is not None
+                    else None
+                ),
+                bbox=[round(float(v), 5) for v in r["bbox"]] if r["bbox"] else None,
+                hotspot_count=hs_cnt,
+                confirmed_count=int(r["confirmed_count"]),
+                hotspot_area_ha=round(float(r["hotspot_area_m2"]) / 10000.0, 2),
+                verified_event_count=ev_cnt,
+                precise_event_count=int(r["precise_event_count"]),
+                latest_event_at=(
+                    r["latest_event_at"].isoformat() if r["latest_event_at"] is not None else None
+                ),
+                evidence_profile=profile,
+                exposed_buildings=int(round(float(r["exp_bldg"])))
+                if r["exp_bldg"] is not None
+                else None,
+                total_buildings_in_village=(
+                    int(round(float(r["tot_bldg"]))) if r["tot_bldg"] is not None else None
+                ),
+                exposed_building_area_m2=(
+                    round(float(r["exp_barea"]), 1) if r["exp_barea"] is not None else None
+                ),
+                exposed_population=round(float(r["exp_pop"]), 1)
+                if r["exp_pop"] is not None
+                else None,
+                total_population_in_village=(
+                    round(float(r["tot_pop"]), 1) if r["tot_pop"] is not None else None
+                ),
+                exposed_facilities=int(round(float(r["exp_fac"])))
+                if r["exp_fac"] is not None
+                else None,
+                total_facilities_in_village=(
+                    int(round(float(r["tot_fac"]))) if r["tot_fac"] is not None else None
+                ),
+                is_estimate=hs_cnt > 0,
+                prototype_source=hs_cnt > 0,
+            )
+        )
 
     return PaginatedResponse(
         data=items,
@@ -655,7 +740,9 @@ def list_hotspots(
         clauses.append("h.within_region = true")
 
     if land_context == "settlement_and_mixed":
-        clauses.append("h.land_context != 'cropland'")
+        clauses.append(
+            "(h.land_context NOT IN ('cropland', 'aquaculture') OR h.evidence_class = 'confirmed')"
+        )
     elif land_context != "all":
         clauses.append("h.land_context = :land_context")
         params["land_context"] = land_context

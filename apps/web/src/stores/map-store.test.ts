@@ -136,4 +136,57 @@ describe("useMapStore", () => {
     useMapStore.getState().setLayerLoadError("rivers", null);
     expect(useMapStore.getState().layerLoadErrors["rivers"]).toBeUndefined();
   });
+
+  it("manages critical facility category filters and Karawang boundary clipping", () => {
+    expect(useMapStore.getState().facilityCategories.health).toBe(true);
+    expect(useMapStore.getState().facilityCategories.school).toBe(false);
+    expect(useMapStore.getState().facilityWithinRegionOnly).toBe(true);
+
+    useMapStore.getState().toggleFacilityCategory("school");
+    expect(useMapStore.getState().facilityCategories.school).toBe(true);
+
+    useMapStore.getState().setAllFacilityCategories(false);
+    expect(useMapStore.getState().facilityCategories.school).toBe(false);
+    expect(useMapStore.getState().facilityCategories.health).toBe(true);
+
+    useMapStore.getState().setFacilityWithinRegionOnly(false);
+    expect(useMapStore.getState().facilityWithinRegionOnly).toBe(false);
+  });
+
+  it("manages facility create/move interaction modes and layer data revisions", () => {
+    useMapStore.getState().startCreateFacility();
+    expect(useMapStore.getState().mapInteractionMode).toEqual({
+      kind: "create_facility",
+      pickedLngLat: null,
+    });
+    expect(useMapStore.getState().rightPanelOpen).toBe(true);
+    expect(useMapStore.getState().rightPanelTab).toBe("inspector");
+    expect(useMapStore.getState().visibleLayers["karawang-critical-facilities-osm"]).toBe(true);
+
+    useMapStore.getState().setPickedLngLat([107.3428, -6.33669]);
+    expect(useMapStore.getState().mapInteractionMode).toEqual({
+      kind: "create_facility",
+      pickedLngLat: [107.3428, -6.33669],
+    });
+
+    useMapStore.getState().startMoveFacility("fac-1", [107.34, -6.33]);
+    expect(useMapStore.getState().mapInteractionMode).toEqual({
+      kind: "move_facility",
+      facilityId: "fac-1",
+      pickedLngLat: [107.34, -6.33],
+    });
+    useMapStore.getState().setPickedLngLat([107.35, -6.34]);
+    expect(useMapStore.getState().mapInteractionMode).toEqual({
+      kind: "move_facility",
+      facilityId: "fac-1",
+      pickedLngLat: [107.35, -6.34],
+    });
+
+    useMapStore.getState().cancelMapInteraction();
+    expect(useMapStore.getState().mapInteractionMode).toEqual({ kind: "inspect" });
+
+    useMapStore.getState().bumpLayerRevision("karawang-critical-facilities-osm");
+    useMapStore.getState().bumpLayerRevision("karawang-critical-facilities-osm");
+    expect(useMapStore.getState().layerDataRevisions["karawang-critical-facilities-osm"]).toBe(2);
+  });
 });

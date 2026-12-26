@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 import rasterio
 from rasterio.transform import from_origin
-from shapely.geometry import Point, Polygon
+from shapely.geometry import LineString, Point, Polygon
 
 from app.geoprocessing.raster.cog import write_cog
 from app.geoprocessing.vector.ingest import (
@@ -241,3 +241,38 @@ def test_manifest_validates_cog_and_rejects_non_cog(tmp_path: Path) -> None:
     with pytest.raises(ImportValidationError) as exc_cog:
         verify_import_manifest(manifest_file, expected_extent_bbox=KARAWANG_BBOX)
     assert exc_cog.value.error_code == "invalid-cog"
+
+
+def test_vector_strips_z_dimensions_to_2d() -> None:
+    poly_z = Polygon(
+        [(107.2, -6.3, 12.0), (107.3, -6.3, 12.0), (107.3, -6.2, 12.0), (107.2, -6.2, 12.0)]
+    )
+    line_z = LineString([(107.2, -6.3, 5.0), (107.25, -6.25, 4.0)])
+    pt_z = Point(107.25, -6.25, 10.0)
+
+    res_poly = prepare_vector_geodataframe(
+        gpd.GeoDataFrame({"code": ["P1"]}, geometry=[poly_z], crs="EPSG:4326"),
+        geometry_family="polygon",
+        metric_epsg=32748,
+        expected_extent_bbox=KARAWANG_BBOX,
+    )
+    assert not res_poly.gdf.geometry.iloc[0].has_z
+    assert res_poly.stats["geometries_stripped_to_2d"] == 1
+
+    res_line = prepare_vector_geodataframe(
+        gpd.GeoDataFrame({"source_feature_id": ["L1"]}, geometry=[line_z], crs="EPSG:4326"),
+        geometry_family="line",
+        metric_epsg=32748,
+        expected_extent_bbox=KARAWANG_BBOX,
+    )
+    assert not res_line.gdf.geometry.iloc[0].has_z
+    assert res_line.stats["geometries_stripped_to_2d"] == 1
+
+    res_pt = prepare_vector_geodataframe(
+        gpd.GeoDataFrame({"facility_type": ["evacuation_site"]}, geometry=[pt_z], crs="EPSG:4326"),
+        geometry_family="point",
+        metric_epsg=32748,
+        expected_extent_bbox=KARAWANG_BBOX,
+    )
+    assert not res_pt.gdf.geometry.iloc[0].has_z
+    assert res_pt.stats["geometries_stripped_to_2d"] == 1

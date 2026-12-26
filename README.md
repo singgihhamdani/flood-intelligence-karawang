@@ -54,11 +54,21 @@ Prasyarat: Docker Desktop (WSL2), Node.js 22 LTS + `pnpm`, Python 3.12 + `uv`. P
 7. **Reset cepat database sebelum/sesudah demo:**
    ```powershell
    .\scripts\reset-demo-db.ps1 -Mode Soft
-   # Atau -Mode Full untuk mengimpor ulang seluruh 10 manifest dari data/inbox/
+   # Atau -Mode Full untuk mengimpor ulang seluruh manifest aktif dari data/inbox/
    ```
+
+## Fitur Operasional Utama
+
+- **Peta Interaktif 2D/3D (`/map`)**: Terrain DEM GLO-30, bangunan 3D (Open Buildings v3), batas desa resmi Pemkab Karawang (`309` desa), jaringan sungai/irigasi/drainase (`5.674` segmen), titik rawan genangan E1/E2/E3, dan kejadian banjir BPBD.
+- **CRUD & Verifikasi Fasilitas Penting & Kejadian Banjir (`/map`, `/facilities`, `/flood-history`, `/admin`)**: pengguna berwenang (`analyst` / `admin` / `operator`) dapat memverifikasi (satuan maupun massal), mengedit atribut & menggeser titik di peta, menambah data baru langsung dari peta atau tabel manajemen, menghapus/menonaktifkan titik tidak valid dengan hitung ulang bukti hotspot E2, serta menelusuri jejak audit (`audit_logs`) di halaman `/admin`.
+- **Titik Rawan Genangan (`/hotspots`)**: pemisahan konteks lahan (Permukiman, Sawah KP2B, Tambak RTRW 2025), review analis berjejak audit, serta peringkat desa transparan.
+- **Pemantauan Curah Hujan (`/rainfall`) & Katalog Data (`/data`)**: agregasi CHIRPS V3 per sub-DAS & kecamatan serta penelusuran metadata/QA/checksum dataset (`12/13` dataset aktif).
 
 ## Dokumen Utama
 
+- [PRD_Flood_Intelligence_Kabupaten_Karawang.md](PRD_Flood_Intelligence_Kabupaten_Karawang.md) — **PRD v1.1 Mandiri (Spesifikasi Produk, FR-01 s.d. FR-17, NFR, & Acceptance Criteria Terukur)**
+- [docs/DATA_SOURCES_MATRIX.md](docs/DATA_SOURCES_MATRIX.md) — **Matriks Sumber Data Aktif: Data Resmi (Pemda/BIG/RTRW 2025/BPBD) vs Data Open-Source / Satelit**
+- [docs/datasets/pemda-karawang-official-datasets.md](docs/datasets/pemda-karawang-official-datasets.md) — Dataset cards integrasi 5 paket data resmi Pemda, BIG RBI, RTRW 2025 & BPBD Karawang
 - [PROTOTYPE_PLAN.md](PROTOTYPE_PLAN.md) — Rencana irisan vertikal prototype (P0–P5)
 - [docs/product-knowledge/PRODUCT_KNOWLEDGE_PEMDA.md](docs/product-knowledge/PRODUCT_KNOWLEDGE_PEMDA.md) — Materi Product Knowledge penawaran Pemda (beserta versi cetak [HTML](docs/product-knowledge/PRODUCT_KNOWLEDGE_PEMDA.html) & PDF)
 - [docs/product-knowledge/PERMINTAAN_DATA_PEMDA.md](docs/product-knowledge/PERMINTAAN_DATA_PEMDA.md) — Daftar permintaan data resmi & templat serah terima menuju production-ready Pemda
@@ -69,4 +79,5 @@ Prasyarat: Docker Desktop (WSL2), Node.js 22 LTS + `pnpm`, Python 3.12 + `uv`. P
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Arsitektur logis, fisik, dan konvensi API
 - [DATABASE_DESIGN.md](DATABASE_DESIGN.md) — Skema fisik PostGIS, role DB, dan strategi migrasi
 - [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md) — Log ADR-001 s.d. ADR-036
+- [docs/TUTORIAL_MENJALANKAN_APLIKASI.md](docs/TUTORIAL_MENJALANKAN_APLIKASI.md) — **Tutorial lengkap menjalankan, menguji, dan mereset aplikasi via terminal**
 - [docs/runbooks/local-setup.md](docs/runbooks/local-setup.md) — Runbook setup lokal Windows + Docker Desktop

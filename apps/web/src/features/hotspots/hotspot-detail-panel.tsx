@@ -24,7 +24,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiProblemError } from "@/lib/api/client";
 import { useCreateHotspotReview, useCurrentUser, useHotspotDetail } from "@/lib/api/queries";
-import { formatNumberId, formatWibDate, formatWibDateTime } from "@/lib/format";
+import {
+  formatEventDateByPrecision,
+  formatNumberId,
+  formatWibDate,
+  formatWibDateTime,
+} from "@/lib/format";
 
 const LAND_CONTEXT_LABEL: Record<string, string> = {
   settlement: "Permukiman / Terbangun",
@@ -127,7 +132,7 @@ export function HotspotDetailPanel({ hotspotId }: HotspotDetailPanelProps) {
   const numVal = (k: string): number | null =>
     typeof phys[k] === "number" ? (phys[k] as number) : null;
 
-  const mapHref = `/map?bbox=${detail.bbox.join(",")}&mode=3d&layers=karawang-admin-boundaries,karawang-inundation-hotspots,karawang-buildings-openbuildings`;
+  const mapHref = `/map?bbox=${detail.bbox.join(",")}&mode=3d&layers=karawang-admin-boundaries,karawang-inundation-hotspots,karawang-buildings-openbuildings&focusLayer=karawang-inundation-hotspots&focusId=${encodeURIComponent(detail.id)}`;
 
   const allowedTargets = ALLOWED_REVIEW_TRANSITIONS[detail.review_status] ?? [];
   const availableReviewTargets = REVIEW_OPTIONS.filter((opt) => allowedTargets.includes(opt.value));
@@ -398,7 +403,9 @@ export function HotspotDetailPanel({ hotspotId }: HotspotDetailPanelProps) {
                   )}
                 </div>
                 <div className="mt-0.5 text-[11px] text-muted-foreground">
-                  {ev.event_start ? formatWibDate(ev.event_start) : ""}
+                  {ev.event_start || ev.time_precision === "unknown"
+                    ? formatEventDateByPrecision(ev.event_start, ev.time_precision)
+                    : ""}
                   {ev.source_reference ? ` · Sumber: ${ev.source_reference}` : ""}
                 </div>
                 {ev.note && <p className="mt-1 text-[11px] text-muted-foreground">{ev.note}</p>}

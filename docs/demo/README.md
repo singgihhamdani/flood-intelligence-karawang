@@ -33,14 +33,14 @@ Buka browser (disarankan Chrome/Edge dengan resolusi **1366×768** atau lebih, a
 ### 1.2 Verifikasi cepat sebelum presentasi
 - `http://127.0.0.1:8000/api/v1/health/ready` mengembalikan `status: "ready"` (PostGIS + storage OK).
 - Banner tipis di bagian paling atas aplikasi menampilkan **`Prototype — data non-resmi`** beserta tombol **`Keterbatasan`**.
-- Di halaman `/overview`, tertera **`10/13 dataset terimpor`** (3 dataset sisanya jujur berstatus belum tersedia).
+- Di halaman `/overview`, tertera **`12/13 dataset terimpor`** (mencakup data resmi Pemda/BIG/RTRW 2025/BPBD serta data publik satelit; dataset observasi pos TMA/hujan resmi masih berstatus belum tersedia).
 
 ### 1.3 Akun Demo Lokal (Khusus Development)
 Dibuat otomatis via CLI `python -m app.cli bootstrap-admin / create-user` (hash Argon2id, sesi cookie HttpOnly + CSRF):
 
 | Peran | Email | Kata Sandi Lokal | Hak Utama |
 |---|---|---|---|
-| **Analyst** *(utama untuk demo)* | `analyst@karawang.local` | `KarawangAnalyst#2026` | Baca semua, review titik rawan, input kejadian manual (E2) |
+| **Analyst** *(utama untuk demo)* | `analyst@karawang.local` | `KarawangAnalyst#2026` | Baca semua, review titik rawan, input kejadian manual (E2), verifikasi & CRUD fasilitas penting di peta |
 | **Admin** | `admin@karawang.local` | `KarawangAdmin#2026` | Seluruh hak analyst + administrasi |
 | **Viewer** | `viewer@karawang.local` | `KarawangViewer#2026` | Hanya baca (tombol review & input kejadian nonaktif) |
 
@@ -55,8 +55,8 @@ Durasi ideal: **15–20 menit** (plus 10 menit tanya jawab).
 | # | Halaman | Aksi di Layar | Poin Pesan — Audiens Internal | Poin Pesan — Audiens BPBD / Instansi |
 |---|---|---|---|---|
 | **1** | `/login` | Masuk sebagai `analyst@karawang.local`. | Auth nyata: Argon2id, HttpOnly cookie, CSRF double-submit, RBAC per permission. | Akses dibatasi internal; setiap aksi verifikasi tercatat atas nama petugasnya. |
-| **2** | `/overview` | Tunjukkan banner `Prototype — data non-resmi`, klik **`Keterbatasan`** lalu tutup. Tunjukkan KPI, 5 desa teratas, status `10/13 dataset`, dan waktu pembaruan WIB. | Zero-hardcode: seluruh KPI langsung dari PostgreSQL/PostGIS; fitur kosong jujur tampil *"Data belum tersedia"*. | Ringkasan cepat kondisi data. Tunjukkan dari awal bahwa ini alat bantu, bukan peta resmi atau peringatan dini. |
-| **3** | `/map` | Aktifkan mode **3D**, geser *exaggeration* (mis. `2.0×`), coba **Preset Kamera** (`Pesisir Utara`, `Koridor Citarum`, `Miring (3D)`). Nyalakan batas desa, DAS Citarum, sungai, titik rawan, dan ubah *opacity*. Buka **Legenda** & **Metadata** (klik ikon `i`). | TiTiler kustom Terrarium DEM GLO-30 + hillshade dinamis, PostGIS MVT bangunan (`Z ≥ 13`), Z-order deterministik, auto-fallback 2D bila WebGL lemah. | Peta interaktif 3D menampilkan konteks wilayah hingga hulu DAS Citarum. Catat label **tinggi bangunan default 4,5 m** (indikatif, bukan LiDAR). |
+| **2** | `/overview` | Tunjukkan banner `Prototype — data non-resmi`, klik **`Keterbatasan`** lalu tutup. Tunjukkan KPI, 5 desa teratas, status `12/13 dataset`, dan waktu pembaruan WIB. | Zero-hardcode: seluruh KPI langsung dari PostgreSQL/PostGIS; fitur kosong jujur tampil *"Data belum tersedia"*. | Ringkasan cepat kondisi data. Tunjukkan dari awal bahwa ini alat bantu, bukan peta resmi atau peringatan dini. |
+| **3** | `/map` | Aktifkan mode **3D**, geser *exaggeration* (mis. `2.0×`), coba **Preset Kamera** (`Pesisir Utara`, `Koridor Citarum`, `Miring (3D)`). Nyalakan batas desa, DAS Citarum, sungai, titik rawan, dan fasilitas penting. Klik satu fasilitas di peta untuk mendemokan **Verifikasi / Edit / Geser Titik** di panel Inspector, atau klik **Tambah Fasilitas** di toolbar. | TiTiler kustom Terrarium DEM GLO-30 + hillshade dinamis, PostGIS MVT bangunan (`Z ≥ 13`), Z-order deterministik, CRUD & verifikasi fasilitas berbasis RBAC + audit log + auto-assign desa PostGIS. | Peta interaktif 3D menampilkan konteks wilayah hingga hulu DAS Citarum. Petugas dapat langsung memverifikasi atau mengoreksi titik fasilitas (RS/klinik/evakuasi) dari peta. |
 | **4** | `/hotspots` | Tunjukkan filter default *Permukiman & Campuran* (434 titik; 1.546 sawah dipisahkan). Ubah ke **Permukiman saja (`>=25%`)** dan kelas bukti **`≥ Terindikasi Satelit (E1/E2)`**. | Pemisahan `cropland` mencegah banjir false positive; klasifikasi deterministik E1/E2/E3 di backend. | Sawah irigasi Karawang yang rutin tergenang dipisahkan agar tim fokus ke permukiman dan fasilitas warga. |
 | **5** | `/hotspots` *(detail)* | Klik satu titik (mis. **`KRW-HS-0013`** — Kalihurip, Cikampek). Tunjukkan frekuensi (*"terdeteksi pada X dari Y akuisisi"*), tanggal pertama/terakhir, indikator fisik (HAND/DEM/lereng/sungai), paparan estimasi (47 bangunan), alasan klasifikasi, dan **flag kehati-hatian**. | Exposure bebas hitung ganda (`ST_Union` + `ST_Subdivide` di `EPSG:32748`); lineage `methodology_code` & `analysis_run_id`. | Contoh kejujuran sistem: **`KRW-HS-0013`** otomatis diberi *flag* `HAND > 10 m` & kawasan padat — mengingatkan analis mengecek kemungkinan atap pabrik/kolam, bukan langsung mengklaim banjir! |
 | **6** | `/hotspots` *(review)* | Pilih status (mis. *Sedang direview* atau *Tolak*), isi alasan (min. 5 karakter), klik **Simpan Keputusan Review**. Tunjukkan riwayat review bertambah. *(Opsional)* Klik **Lihat di Peta 3D** untuk melihat ekstrusi bangunan oranye/abu-abu di poligon. | Tabel `inundation_hotspot_reviews` & `audit_logs` bersifat *append-only* (trigger DB + `REVOKE UPDATE/DELETE`); state machine transisi terjaga. | Keputusan akhir selalu di tangan petugas/analis, bukan otomatis dari satelit. Semua alasan tersimpan sebagai jejak audit. |
@@ -88,8 +88,8 @@ Durasi ideal: **15–20 menit** (plus 10 menit tanya jawab).
 
 - **T: Apakah aplikasi ini sudah bisa dipakai untuk peringatan dini banjir besok?**
   **J:** Belum. Prototype hanya membaca arsip historis dan tidak terhubung ke sensor waktu nyata atau prakiraan cuaca. Modul *Forecasting* dan *Early Warning* sengaja dikunci (*Coming later*) hingga data resmi dan SOP tersedia.
-- **T: Kenapa banyak titik di Karawang berstatus *Terindikasi Satelit*, belum *Terkonfirmasi*?**
-  **J:** Karena arsip laporan kejadian banjir bertitik/desa (`PD-13`) dari BPBD belum diimpor. Sistem sengaja tidak menaikkan status menjadi *Terkonfirmasi* tanpa verifikasi analis atau laporan lokasi presisi.
+- **T: Kenapa sebagian besar titik di Karawang berstatus *Terindikasi Satelit*, belum *Terkonfirmasi*?**
+  **J:** Data BPBD yang sudah diimpor (`D-10`, 301 kejadian) membedakan 33 titik survei GPS presisi (`exact`, menghasilkan 10 lokasi *Terkonfirmasi* E1+E2) dari 268 rekap tingkat desa/kecamatan. Sistem sengaja tidak otomatis mengonfirmasi seluruh poligon satelit hanya dari rekap desa tanpa verifikasi analis atau titik koordinat presisi.
 - **T: Bagaimana kalau laporan banjir hanya berupa rekap per kecamatan (mis. BNPB DIBI)?**
   **J:** Sistem tetap dapat menyimpannya sebagai konteks wilayah, tetapi **tidak** otomatis mengonfirmasi seluruh poligon titik rawan di kecamatan tersebut.
 - **T: Kenapa di laptop tertentu mode 3D otomatis turun ke 2D?**

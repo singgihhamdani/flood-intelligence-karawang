@@ -1,9 +1,12 @@
-# PRD ADDENDUM 01 — Perubahan Wilayah Pilot ke Kabupaten Karawang
+# [SUPERSEDED] PRD ADDENDUM 01 — Perubahan Wilayah Pilot ke Kabupaten Karawang
+
+> **DOKUMEN DIARSIPKAN (`SUPERSEDED` — 25 Desember 2026):** Seluruh ketentuan dalam addendum ini telah digabungkan, diperbarui, dan dipromosikan ke PRD v1.1 mandiri: **[PRD_Flood_Intelligence_Kabupaten_Karawang.md](PRD_Flood_Intelligence_Kabupaten_Karawang.md)**.
+> Gunakan dokumen mandiri tersebut sebagai rujukan tunggal (*single source of truth*). Berkas ini dipertahankan hanya sebagai arsip historis keputusan peralihan pilot 16 Desember 2026.
 
 | Item | Detail |
 |---|---|
-| Dokumen induk | `PRD_Flood_Intelligence_Kota_Medan.md` v1.0 (15 Desember 2026) |
-| Versi efektif | **PRD v1.1 = PRD v1.0 + Addendum 01** |
+| Status dokumen | **SUPERSEDED** — digantikan oleh [PRD_Flood_Intelligence_Kabupaten_Karawang.md](PRD_Flood_Intelligence_Kabupaten_Karawang.md) |
+| Versi efektif | **Digantikan oleh PRD v1.1 Mandiri (Karawang)** |
 | Tanggal | 16 Desember 2026 |
 | Status | Disetujui pemilik produk (16 Desember 2026) |
 | Dasar perubahan | Keputusan pemilik produk: (1) fokus wilayah Kabupaten Karawang, (2) cakupan hidrologis seluruh DAS Citarum hingga Bandung, (3) fokus pada **titik rawan genangan**, bukan analisis pertanian, (4) platform harus dapat diadaptasi ke wilayah lain dengan penyesuaian |

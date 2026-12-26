@@ -2,9 +2,9 @@
 
 | Item | Detail |
 |---|---|
-| Versi dokumen | 0.3 (revisi Karawang + keputusan 16 Des 2026) |
-| Sumber | PRD v1.0 §7, §13 + [PRD_ADDENDUM_01_KARAWANG.md](../PRD_ADDENDUM_01_KARAWANG.md) |
-| Status umum | **Belum ada dataset yang berstatus `Tersedia`.** Data dari pekerjaan sebelumnya **tidak digunakan** (keputusan pemilik produk). |
+| Versi dokumen | 0.4 (revisi audit 25 Des 2026 — sinkron dengan PRD v1.1 mandiri & data resmi Pemda/BPBD) |
+| Sumber | [PRD_Flood_Intelligence_Kabupaten_Karawang.md](../PRD_Flood_Intelligence_Kabupaten_Karawang.md) (PRD v1.1 mandiri) |
+| Status umum | **Tahap Prototype + Integrasi Awal Data Resmi Pemda/BPBD Karawang.** Dataset `D-01`, `D-09/D-22`, `D-10`, `D-14/D-15`, dan sebagian `D-18` telah berstatus `Tersedia` (lihat [DATA_SOURCES_MATRIX.md](DATA_SOURCES_MATRIX.md) & [pemda-karawang-official-datasets.md](datasets/pemda-karawang-official-datasets.md)). Raster indeks bahaya banjir 30 m dari pekerjaan sebelumnya tetap **tidak digunakan** (§2). |
 
 > Aturan: bila data tidak tersedia, aplikasi menampilkan **"Data belum tersedia"** beserta kebutuhan datanya. Tidak ada data pengganti fiktif. Data uji hanya boleh berupa **DEMO DATA** sintetis berlabel jelas.
 
@@ -20,9 +20,11 @@
 
 ---
 
-## 2. Data dari Pekerjaan Sebelumnya — Tidak Digunakan
+## 2. Data Olahan Pribadi dari Pekerjaan Sebelumnya — Tidak Digunakan
 
-Data di `U:\Project\Banjir` (batas 30 kecamatan RTRW 2021, raster indeks bahaya banjir 30 m, 31 titik kantor pemerintahan, data bulanan 3 pos hujan) merupakan **olahan sendiri** dan, atas keputusan pemilik produk, **tidak digunakan** di platform ini. Semua kebutuhan data diperoleh ulang dari sumber yang dapat diverifikasi (bagian 3). *Lookup matrix* proxy kedalaman/lead time dan data mock TMA juga tidak dibawa.
+Data olahan sendiri di `U:\Project\Banjir` (batas 30 kecamatan RTRW 2021 hasil olah ulang, raster indeks bahaya banjir 30 m `Indeks_Banjir_update.tif` / `GFI_Original.tif`, data bulanan 3 pos hujan olahan pribadi, serta *lookup matrix* proxy kedalaman/lead time dan data mock TMA) **tidak digunakan** di platform ini (ADR-031).
+
+> **Klarifikasi aset resmi Pemda (`D-18`):** `31` titik kantor pemerintahan yang aktif di layer fasilitas (`Kantor_Pemerintahan.shp`) diambil langsung dari paket Peta Dasar RTRW resmi Pemkab Karawang (`data/data/a. Batas Administrasi/`), **bukan** dari berkas olahan pribadi `U:\Project\Banjir`, dan dilengkapi audit checksum SHA-256 pada [pemda-karawang-official-datasets.md](datasets/pemda-karawang-official-datasets.md).
 
 ---
 
@@ -32,34 +34,35 @@ Data di `U:\Project\Banjir` (batas 30 kecamatan RTRW 2021, raster indeks bahaya 
 
 | # | Kebutuhan | Kandidat sumber | Format | Penggunaan | Prioritas | Status | Fase |
 |---|---|---|---|---|---|---|---|
-| D-01 | Batas kabupaten, kecamatan, **desa/kelurahan** Karawang | BIG (Ina-Geoportal), BPS, Pemkab Karawang | GeoPackage/Shapefile + `.prj` | Wilayah administratif, AOI deteksi, filter, agregasi per desa | **Must — kritis** | Perlu diperoleh | 2 |
-| D-02 | **Batas DAS Citarum & sub-DAS** + DAS lokal yang melintasi Karawang | KLHK / BPDAS, BBWS Citarum; alternatif HydroBASINS (lisensi dicek) | Poligon | Wilayah hidrologis, ringkasan hujan per sub-DAS | **Must — kritis** | Perlu diperoleh | 2 |
-| D-03 | DEM | **DEMNAS BIG** (±8 m, registrasi) untuk Karawang; `COPERNICUS/DEM/GLO30` / `USGS/SRTMGL1_003` (30 m) untuk seluruh DAS | GeoTIFF / koleksi GEE | Terrain 3D, slope, hillshade, HAND, indikator fisik titik rawan | Must | Perlu verifikasi | 3 |
-| D-04 | Curah hujan historis | `UCSB-CHC/CHIRPS/V3/DAILY_SAT` (±0,05°) | Koleksi GEE | Hujan harian per sub-DAS & kecamatan | Must | Perlu verifikasi | 3 |
-| D-05 | Estimasi hujan temporal rapat | `NASA/GPM_L3/IMERG_V07` (±0,1°, 30 menit) | Koleksi GEE | Hujan sub-harian | Must | Perlu verifikasi (jenis run & latensi) | 3 |
-| D-06 | Citra radar | `COPERNICUS/S1_GRD` (10 m, VV/VH) | Koleksi GEE | Arsip deteksi untuk titik rawan & deteksi per kejadian | Must | Perlu verifikasi (orbit relatif & jumlah akuisisi di atas Karawang, periode arsip) | 3 |
-| D-07 | Air permukaan permanen/musiman | `JRC/GSW1_4/GlobalSurfaceWater` | Koleksi GEE | Mask air permanen; membantu identifikasi tambak | Must | Perlu verifikasi | 3 |
-| D-08 | Tutupan lahan | `ESA/WorldCover/v200` (10 m); `GOOGLE/DYNAMICWORLD/V1` | Koleksi GEE | **Konteks lahan titik rawan** (permukiman/sawah/tambak), flag deteksi | Must (untuk penanganan sawah) | Perlu verifikasi |
-| D-09 | Sungai, saluran irigasi utama, waduk | BIG (RBI), BBWS Citarum, PJT II; pelengkap OSM | Garis/poligon | Layer hidrologi, indikator jarak ke sungai, konteks | Must | Perlu diperoleh | 2–3 |
+| D-01 | Batas kabupaten, kecamatan, **desa/kelurahan** Karawang | BIG (Ina-Geoportal), BPS, Pemkab Karawang | GeoPackage/Shapefile + `.prj` | Wilayah administratif, AOI deteksi, filter, agregasi per desa | **Must — kritis** | **Tersedia** (Ajudikasi 2015, kode wilayah dipadankan) | 2 |
+| D-02 | **Batas DAS Citarum & sub-DAS** + DAS lokal yang melintasi Karawang (Cilamaya, Ciasem/Cikaranggelam, pembuang utara) | KLHK / BPDAS, BBWS Citarum; alternatif prototype: HydroBASINS L8 | Poligon | Wilayah hidrologis, ringkasan hujan per sub-DAS | **Must — kritis** | **Tersedia (Prototype — HydroBASINS L8)**; resmi KLHK/BBWS perlu diperoleh | 2 |
+| D-03 | DEM & HAND | **Target resmi/v1:** **DEMNAS BIG** (±8 m, datum EGM2008) untuk Karawang & HAND internal; **aktif prototype:** `COPERNICUS/DEM/GLO30` (30 m) + `MERIT/Hydro/v1_0_1` (90 m, `CC-BY-NC 4.0`) | GeoTIFF COG (`EPSG:32748`) | Terrain 3D (Tingkat A), slope, hillshade, indikator fisik E3 | Must | **Tersedia (Prototype — GLO-30 & MERIT)**; **DEMNAS BIG wajib sebelum produksi/komersial** | 3 |
+| D-04 | Curah hujan historis | `UCSB-CHC/CHIRPS/V3/DAILY_SAT` (±0,05°) | Koleksi GEE → CSV zonal | Hujan harian per sub-DAS & kecamatan (prototype: 3 thn; v1: arsip penuh ≥ 2017) | Must | **Tersedia (Satelit — CHIRPS V3, 3 thn)** | 3 |
+| D-05 | Estimasi hujan temporal rapat | `NASA/GPM_L3/IMERG_V07` (±0,1°, 30 menit) | Koleksi GEE | Hujan sub-harian (MVP) | Should | Perlu verifikasi (jenis run & latensi) | 3B–4 |
+| D-06 | Citra radar | `COPERNICUS/S1_GRD` (10 m, VV/VH) | Koleksi GEE → COG | Arsip deteksi untuk titik rawan & deteksi per kejadian (baseline ≥ 2017; v1: arsip penuh ≥ 2017 dual-pol) | Must | **Tersedia (Satelit — S1 GRD, v0-prototype)** | 3 |
+| D-07 | Air permukaan permanen/musiman | `JRC/GSW1_4/GlobalSurfaceWater` | Koleksi GEE → COG | Mask air permanen; membantu identifikasi tambak | Must | **Tersedia (Publik — JRC GSW 1.4)** | 3 |
+| D-08 | Tutupan lahan | `ESA/WorldCover/v200` (10 m); `GOOGLE/DYNAMICWORLD/V1` | Koleksi GEE → COG | Konteks lahan titik rawan & flag deteksi (diperkaya RTRW 2025 D-14/D-15) | Must (untuk penanganan sawah) | **Tersedia (Publik — WorldCover v200)** | 3 |
+| D-09 | Sungai, saluran irigasi utama, waduk | BIG (RBI), BBWS Citarum, PJT II; pelengkap OSM | Garis/poligon | Layer hidrologi, indikator jarak ke sungai, konteks | Must | **Tersedia** (RBI 25K + Irigasi & Drainase RTRW 2025) | 2–3 |
 
 ### 3.2 Data monitoring & kejadian (Phase 4)
 
 | # | Kebutuhan | Kandidat sumber | Penggunaan | Prioritas | Status |
 |---|---|---|---|---|---|
-| D-10 | Kejadian banjir/genangan historis | BPBD Kab. Karawang, BNPB (DIBI); pelengkap berconfidence rendah: berita | Bukti E2 titik rawan, validasi deteksi, Flood History | Must | Perlu diperoleh |
-| D-11 | **Muka air sungai & data operasi waduk** (tinggi muka air, outflow/pelepasan) | BBWS Citarum, Perum Jasa Tirta II (mis. bendung di Citarum hilir — lokasi pos diverifikasi) | Tampilan observasi muka air, konteks kejadian, skenario HAND (FR-17 B) | **Should** (naik dari Later) | Perlu diperoleh |
-| D-12 | Penakar hujan harian/jam | BMKG, BBWS Citarum, PJT II (pos di DAS Citarum) | Validasi CHIRPS/IMERG harian | Should | Perlu diperoleh |
-| D-13 | Citra optik | `COPERNICUS/S2_SR_HARMONIZED` | Bukti pendukung review (bila tidak berawan) | Should | Perlu verifikasi |
-| D-14 | Peta lahan sawah / LP2B | Kementan / Dinas Pertanian / BIG | Mask sawah yang lebih akurat daripada tutupan lahan global | Should | Perlu diperoleh |
-| D-15 | Peta tambak | KKP / BIG / turunan citra | Mask tambak pesisir utara | Should | Perlu diperoleh |
+| D-10 | Kejadian banjir/genangan historis | BPBD Kab. Karawang, BNPB (DIBI); pelengkap berconfidence rendah: berita | Bukti E2 titik rawan, validasi deteksi, Flood History | Must | **Tersedia** (BPBD 33 titik lapangan + 268 rekap 2023–2025) |
+| D-11 | **Muka air sungai (TMA) & operasi waduk/bendung** — pos simpul wajib: **Outflow Waduk Jatiluhur**, **Bendung Curug** (bagi Tarum Barat/Utara/Timur), **Bendung Walahar**, **Cibeet (Karangligar/Cariu)**, dan **Citarum Tanjungpura** | BBWS Citarum, Perum Jasa Tirta II | Seri waktu (CSV/API) + metadata datum vertikal | Tampilan observasi TMA & outflow, konteks *backwater* Citarum–Cibeet, validasi kejadian, input Tingkat C | **Should** (naik dari Later) | Perlu diperoleh |
+| D-12 | Penakar hujan harian/jam | BMKG, BBWS Citarum, PJT II (pos di DAS Citarum) | Seri waktu | Validasi CHIRPS/IMERG harian | Should | Perlu diperoleh |
+| D-13 | Citra optik | `COPERNICUS/S2_SR_HARMONIZED` | Koleksi GEE | Bukti pendukung review (bila tidak berawan) | Should | Perlu verifikasi |
+| D-14 | Peta lahan sawah / LP2B | Kementan / Dinas Pertanian / BIG / RTRW 2025 | Poligon | Mask sawah yang lebih akurat daripada tutupan lahan global | Should | **Tersedia** (RTRW 2025 KP2B & LP2B) |
+| D-15 | Peta tambak | KKP / BIG / RTRW 2025 | Poligon | Mask tambak pesisir utara | Should | **Tersedia** (RTRW 2025 Perikanan Budi Daya & Pergaraman) |
+| D-25 | **Pasang surut pesisir utara Karawang** *(dimajukan konteks ke Phase 4)* | BIG (stasiun pasang surut terdekat) / Pushidrosal | Seri waktu + datum vertikal (MSL/LWS → EGM2008) | Konteks pembeda rob vs luapan sungai di pesisir utara (Phase 4) & batas hilir *compound flooding* SFINCS (Phase 5) | Should (konteks Phase 4) / Must (Phase 5) | Perlu diperoleh |
 
 ### 3.3 Data exposure (Phase 4)
 
 | # | Kebutuhan | Kandidat sumber | Penggunaan | Prioritas | Status |
 |---|---|---|---|---|---|
-| D-16 | Footprint bangunan | Pemkab Karawang; OSM; Google Open Buildings; Overture Maps (lisensi & kelengkapan dicek) | Exposure bangunan di titik rawan; konteks lahan permukiman; bangunan 3D | Should | Perlu diperoleh |
-| D-17 | Populasi | BPS (per kecamatan/desa sebagai pembanding); WorldPop/GHSL (grid ±100 m) | Exposure penduduk (estimasi) | Should | Perlu diperoleh |
-| D-18 | Fasilitas penting | Pemkab; Kemenkes (RS/puskesmas); data sekolah; OSM | Exposure fasilitas | Should | Perlu diperoleh |
+| D-16 | Footprint bangunan | Pemkab Karawang (resmi); **aktif prototype:** Google Open Buildings v3 (`confidence ≥ 0,65`) | Exposure bangunan di titik rawan; konteks lahan permukiman; bangunan 3D | Should | **Tersedia (Prototype — Open Buildings v3)**; resmi Pemda perlu diperoleh |
+| D-17 | Populasi | BPS per desa (resmi); **aktif prototype:** WorldPop 100 m (2020) | Exposure penduduk (estimasi) | Should | **Tersedia (Prototype — WorldPop 100 m)**; resmi BPS per desa perlu diperoleh |
+| D-18 | Fasilitas penting | Pemkab; Kemenkes (RS/puskesmas); data sekolah; OSM | Exposure fasilitas | Should | **Parsial (Hibrida)** — 65 titik resmi Pemda/BPBD + OSM faskes/sekolah |
 | D-19 | Jaringan jalan | OSM; Pemkab/PUPR | Ruas jalan tergenang di titik rawan | Could | Perlu diperoleh |
 
 ### 3.4 Data fase lanjutan (Phase 5 — gerbang model & peringatan)
@@ -67,15 +70,15 @@ Data di `U:\Project\Banjir` (batas 30 kecamatan RTRW 2021, raster indeks bahaya 
 | # | Kebutuhan | Kandidat sumber | Penggunaan |
 |---|---|---|---|
 | D-20 | Debit & lengkung debit (rating curve) | BBWS Citarum, PJT II | Kalibrasi HEC-HMS |
-| D-21 | Geometri & penampang sungai, tanggul | BBWS Citarum / survei | HEC-RAS 2D (Citarum hilir, Cibeet) |
-| D-22 | Jaringan drainase & saluran irigasi detail | Pemkab, PJT II | Model drainase/genangan lokal |
-| D-23 | DEM detail perkotaan (LiDAR/DTM) | BIG / Pemkab / survei | Simulasi kedalaman (FR-17 C) |
-| D-24 | Aturan operasi waduk | PJT II / BBWS | Skenario pelepasan waduk |
-| D-25 | Pasang surut pesisir utara | BIG / Pushidrosal | Konteks genangan pesisir |
-| D-26 | Data kerentanan sosial-ekonomi | BPS | Komponen vulnerability risk |
+| D-21 | Geometri & penampang sungai, elevasi tanggul & saluran irigasi bertanggul | BBWS Citarum / PJT II / survei | Model 2D **SFINCS** (*subgrid levees/weirs*) & **HEC-RAS 2D** (Citarum hilir, Curug–Walahar–Cibeet) |
+| D-22 | Jaringan drainase & saluran irigasi detail (dimensi & struktur pintu air) | Pemkab, PJT II | Model drainase/genangan lokal & *subgrid structures* SFINCS *(garis eksisting RTRW sudah tersedia di D-09)* |
+| D-23 | DEM detail perkotaan (LiDAR/DTM *bare-earth*) | BIG / Pemkab / survei | Simulasi kedalaman & kecepatan (FR-17 Tingkat C) |
+| D-24 | Aturan operasi waduk & bendung (Jatiluhur, Curug, Walahar) | PJT II / BBWS | Skenario pelepasan waduk & bagi air irigasi |
+| D-25 | Pasang surut & potensi *land subsidence* pesisir utara | BIG / Pushidrosal / InSAR | Batas hilir *compound flooding* SFINCS (konteks dasar dimajukan ke Phase 4) |
+| D-26 | Data kerentanan sosial-ekonomi | BPS | Komponen vulnerability risk (FR-10) |
 | D-27 | Sistem pemantauan/peringatan yang sudah ada di DAS Citarum | BBWS Citarum, PJT II, BMKG | Integrasi (hindari duplikasi) |
 
-Kandidat yang **memerlukan pemeriksaan lisensi**: MERIT Hydro (termasuk HAND 90 m), FABDEM, HydroBASINS, layanan prakiraan cuaca pihak ketiga. Karena proyek berkategori **non-komersial** (keputusan 16 Des 2026), dataset berlisensi non-komersial seperti MERIT Hydro dan FABDEM **boleh dipakai**, dengan lisensi dan atribusi dicatat di dataset card; status ini harus ditinjau ulang bila kategori proyek berubah.
+> **Sunset Gate Lisensi Non-Komersial (Keputusan 25 Des 2026):** Proyek saat ini berkategori **non-komersial** hingga serah terima Pemda sehingga `MERIT Hydro` (`CC-BY-NC 4.0`) boleh dipakai khusus pada tahap prototype/riset internal. **Wajib sebagai syarat *go-live* produksi atau kontrak/pengadaan instansi:** mengganti `MERIT Hydro` dengan HAND internal yang dihitung dari **DEMNAS BIG (±8 m)** (atau DTM resmi) agar bebas hambatan lisensi non-komersial.
 
 ---
 
@@ -105,7 +108,7 @@ Sebelum `Tersedia`, setiap dataset wajib memiliki: identitas sumber, lisensi (bo
 | `title` | ✔ | Judul singkat |
 | `event_start` | ✔ | ISO 8601; WIB bila zona waktu tidak disebut |
 | `event_end` | | |
-| `time_precision` | ✔ | `exact` / `date` / `month` |
+| `time_precision` | ✔ | `exact` / `date` / `month` / `year` / `unknown` (`unknown` bila hanya tanggal pencatatan survei, bukan tanggal banjir) |
 | `latitude`+`longitude` **atau** `geometry_wkt` **atau** `desa_code` | ✔ (salah satu) | Bila hanya nama desa → `location_precision=village` |
 | `location_precision` | ✔ | `exact` / `approximate` / `street` / `village` / `district` |
 | `location_description` | | Dusun/RT/RW/jalan |
@@ -116,8 +119,8 @@ Sebelum `Tersedia`, setiap dataset wajib memiliki: identitas sumber, lisensi (bo
 | `reported_impacts` | | Angka dampak sebagaimana dilaporkan sumber |
 | `description` | | |
 
-### 5.2 Muka air & waduk (D-11)
-Kode & nama pos, koordinat, datum/elevasi nol papan, interval pencatatan, satuan, ambang status resmi (bila ada, beserta penetapnya), penanda data hilang, zona waktu.
+### 5.2 Muka air, waduk/bendung (`D-11`), & pasang surut (`D-25`)
+Kode & nama pos, koordinat (`EPSG:4326`), **simpul hidrologi** (`jatiluhur_outflow`, `curug`, `walahar`, `cibeet`, `tanjungpura`, `coastal_tide`), **datum vertikal asli** (lokal/MSL/LWS) **beserta offset konversi ke `EGM2008`**, elevasi nol papan duga, interval pencatatan, satuan, ambang status resmi (bila ada, beserta instansi penetapnya), penanda data hilang, dan zona waktu (`Asia/Jakarta`).
 
 ---
 
@@ -134,8 +137,8 @@ Kode & nama pos, koordinat, datum/elevasi nol papan, interval pencatatan, satuan
 | Muka air & waduk | D-11 | Panel "Data belum tersedia" + instansi sumber |
 | Exposure | D-16/D-17/D-18 + titik rawan | Per jenis exposure "Data belum tersedia" |
 | Risk per desa | D-01 desa, titik rawan, ≥1 exposure | Komponen hilang dicantumkan |
-| 3D Tingkat B (skenario HAND) | D-03, HAND, D-11 | Opsi dinonaktifkan |
-| 3D Tingkat C, forecasting, peringatan | D-20–D-24, metode & validasi, otorisasi | "Coming later" + daftar prasyarat |
+| 3D Tingkat B (Replay Historis) | D-06/FR-07 terverifikasi, D-10 (+ D-11/D-04 opsional konteks) | Opsi dinonaktifkan *(tanpa skenario luasan HAND — ADR-037)* |
+| 3D Tingkat C (*Compound Flooding* SFINCS / HEC-RAS import), forecasting, peringatan | D-03 (DEMNAS)/D-23, D-20–D-25, metode & validasi, otorisasi | "Coming later" + daftar prasyarat |
 
 ---
 

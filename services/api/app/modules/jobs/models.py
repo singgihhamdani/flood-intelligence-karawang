@@ -32,8 +32,9 @@ class ProcessingJob(Base):
         CheckConstraint(
             "job_type IN ('vector_import', 'external_import', 'dem_ingest', "
             "'terrain_derivatives', 'rainfall_ingest', 's1_scene_catalog', "
-            "'s1_scene_export', 's1_flood_detection', 'exposure_analysis', "
-            "'risk_assessment', 'quality_check', 'freshness_check')",
+            "'s1_scene_export', 's1_flood_detection', 'hotspot_import', "
+            "'event_import', 'exposure_analysis', 'risk_assessment', "
+            "'scenario_import', 'quality_check', 'freshness_check')",
             name="job_type_valid",
         ),
         CheckConstraint(

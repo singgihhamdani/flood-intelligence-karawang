@@ -13,6 +13,8 @@ class AuditLogOut(BaseModel):
     id: int
     occurred_at: datetime
     actor_user_id: UUID | None = None
+    actor_name: str | None = None
+    actor_email: str | None = None
     action: str
     entity_type: str
     entity_id: str | None = None

@@ -284,6 +284,7 @@ export function DataCatalogView() {
   const [search, setSearch] = useState("");
   const [originFilter, setOriginFilter] = useState("");
   const [groupFilter, setGroupFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"active" | "all" | "archived">("active");
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
 
   const { data, isLoading, isError, refetch } = useDatasets({
@@ -292,9 +293,16 @@ export function DataCatalogView() {
     layer_group: groupFilter || undefined,
   });
 
-  const datasets: DatasetSummary[] = data?.data ?? [];
-  const totalDatasets = data?.meta.total ?? 0;
+  const allDatasets: DatasetSummary[] = data?.data ?? [];
+  const archivedCount = allDatasets.filter((d) => d.status === "archived").length;
+  const datasets: DatasetSummary[] = allDatasets.filter((d) => {
+    if (statusFilter === "active") return d.status !== "archived";
+    if (statusFilter === "archived") return d.status === "archived";
+    return true;
+  });
+  const totalDatasets = datasets.length;
   const prototypeCount = datasets.filter((d) => d.prototype_source).length;
+  const officialCount = datasets.filter((d) => !d.prototype_source).length;
   const passedCount = datasets.filter((d) => d.quality_status === "passed").length;
   const warningCount = datasets.filter((d) => d.quality_status === "warning").length;
 
@@ -323,7 +331,7 @@ export function DataCatalogView() {
             {totalDatasets}
           </div>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Diimpor melalui CLI &amp; tercatat di processing_jobs
+            {officialCount} resmi/satelit · {prototypeCount} non-resmi (arsip: {archivedCount})
           </p>
         </div>
 
@@ -409,6 +417,17 @@ export function DataCatalogView() {
           <option value="satellite_estimate">Estimasi satelit</option>
           <option value="observed">Observasi</option>
           <option value="modeled">Estimasi model</option>
+        </select>
+
+        <select
+          aria-label="Filter status dataset"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as "active" | "all" | "archived")}
+          className="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground"
+        >
+          <option value="active">Dataset Aktif ({allDatasets.length - archivedCount})</option>
+          <option value="all">Semua ({allDatasets.length})</option>
+          <option value="archived">Diarsipkan / Tergantikan ({archivedCount})</option>
         </select>
       </div>
 

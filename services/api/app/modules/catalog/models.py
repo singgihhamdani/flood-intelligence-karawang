@@ -333,7 +333,7 @@ class AnalysisRun(Base):
         CheckConstraint(
             "analysis_type IN ('terrain', 'hand', 'rainfall_aggregation', 'flood_detection', "
             "'inundation_frequency', 'inundation_hotspots', 'exposure', 'risk_assessment', "
-            "'hand_scenario', 'aoi_setup', 'hydro_units')",
+            "'hand_scenario', 'hydrodynamic_2d', 'aoi_setup', 'hydro_units')",
             name="analysis_type_valid",
         ),
         CheckConstraint(

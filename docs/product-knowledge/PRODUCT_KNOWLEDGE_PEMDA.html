@@ -301,20 +301,20 @@
 </head>
 <body>
   <div class="toolbar">
-    <span><strong>Flood Intelligence Platform</strong> — Materi Penawaran Pemerintah Daerah (Siap Cetak / Ekspor PDF)</span>
+    <span><strong>Flood Intelligence Platform</strong>: Materi Penawaran Pemerintah Daerah v2.1 (26 Des 2026 · Siap Cetak / Ekspor PDF)</span>
     <button type="button" onclick="window.print()">Cetak / Simpan sebagai PDF (A4)</button>
   </div>
 
   <main class="document">
     <header class="hero">
       <div class="pill-row">
-        <span class="pill pill-primary">Untuk Pemerintah Daerah (BPBD · Bappeda · PUPR · Kominfo)</span>
-        <span class="pill pill-primary">Multi-Wilayah / Config-Driven (Custom Daerah Klien)</span>
-        <span class="pill pill-warn">Studi Kasus Pilot: Kab. Karawang (Prototype Non-Resmi)</span>
+        <span class="pill pill-primary">Untuk Pemerintah Daerah (BPBD · Bappeda · PUPR · Dinkes/Disdik · Kominfo)</span>
+        <span class="pill pill-primary">Multi-Wilayah / Config-Driven (PRD v1.1)</span>
+        <span class="pill pill-warn">Pilot Karawang: Data Resmi Pemda/BPBD + Prototype Non-Komersial</span>
       </div>
       <h1>Flood Intelligence Platform</h1>
       <p class="subtitle">
-        Platform Geospasial Pendukung Keputusan untuk Pemetaan Titik Rawan Genangan Berbasis Bukti, Paparan Aset Permukiman, dan Konteks Curah Hujan Sub-DAS — Siap Disesuaikan untuk Kabupaten, Kota, dan DAS di Indonesia.
+        Platform Geospasial Pendukung Keputusan untuk Pemetaan Titik Rawan Genangan Berbasis Bukti (E1/E2/E3), Replay Historis Banjir, Verifikasi Fasilitas &amp; Kejadian Lapangan, serta Konteks Curah Hujan Sub-DAS — Siap Disesuaikan untuk Kabupaten, Kota, dan DAS di Indonesia.
       </p>
     </header>
 
@@ -330,15 +330,15 @@
       <div class="grid-3">
         <div class="card">
           <div class="card-title">1. Berbasis Bukti (E1 + E2 + E3)</div>
-          <p>Menggabungkan arsip radar satelit Sentinel-1 multi-tahun (<strong>E1</strong>), laporan kejadian lapangan berpresisi lokasi (<strong>E2</strong>), dan indikator fisik HAND/DEM/sungai (<strong>E3</strong>) dengan alasan tertulis.</p>
+          <p>Menggabungkan arsip radar Sentinel-1 (<strong>E1</strong>), laporan kejadian resmi BPBD berpresisi lokasi (<strong>E2</strong>), dan indikator fisik <strong>FABDEM Bare-Earth DTM</strong> / sungai resmi (<strong>E3</strong>) dengan alasan tertulis.</p>
         </div>
         <div class="card">
-          <div class="card-title">2. Bebas Bias Sawah &amp; Hitung Ganda</div>
-          <p>Memisahkan sawah irigasi dan tambak pesisir secara default dari area permukiman, serta menghitung paparan pada CRS metrik resmi UTM (<code>ST_Union</code>) tanpa duplikasi aset.</p>
+          <div class="card-title">2. Operasional Verifikasi &amp; Replay</div>
+          <p>Dilengkapi <strong>Replay Historis (FR-17 Tingkat B)</strong>, CRUD &amp; verifikasi fasilitas/kejadian, ekspor <strong>CSV/GeoJSON</strong>, serta pelindungan <code>manual_override</code> saat re-import data resmi (ADR-038).</p>
         </div>
         <div class="card">
-          <div class="card-title">3. Jujur &amp; Audit-Ready</div>
-          <p>Setiap keputusan verifikasi analis mewajibkan alasan &amp; terekam permanen (<em>append-only</em>). Bila data resmi instansi belum tersedia, UI menampilkannya secara jujur tanpa angka fiktif.</p>
+          <div class="card-title">3. Bebas Bias, Jujur, &amp; Audit-Ready</div>
+          <p>Memisahkan sawah KP2B/tambak RTRW dari permukiman, menghitung paparan <code>ST_Union</code> bebas hitung ganda, mencatat seluruh mutasi di <code>audit_logs</code>, dan tidak pernah mengarang angka fiktif.</p>
         </div>
       </div>
     </section>
@@ -369,7 +369,7 @@
           </tr>
           <tr>
             <td><strong>Penanganan Bias Lokal</strong></td>
-            <td>Pemisahan 1.546 poligon sawah irigasi &amp; mask tambak pesisir</td>
+            <td>Kalibrasi 10 m koridor peri-urban &amp; bantaran sungai, pemisahan 2.000 poligon sawah (KP2B RTRW 2025), eksklusi keras tambak pesisir (0 poligon tambak), serta penyeimbangan 57 desa <em>blind spot</em> SAR berbasis laporan BPBD (FR-10)</td>
             <td>Kawasan urban padat (<em>radar double-bounce</em>), mangrove, lahan gambut, atau lereng curam</td>
           </tr>
           <tr>
@@ -382,23 +382,23 @@
     </section>
 
     <section class="page-break">
-      <h2>3. Tur Fitur Platform <em>(Studi Kasus Pilot: Kabupaten Karawang)</em></h2>
+      <h2>3. Tur Fitur Platform <em>(Studi Kasus Pilot: Kabupaten Karawang, 26 Des 2026)</em></h2>
       <p>
-        Tangkapan layar berikut direkam langsung dari aplikasi aktif menggunakan data nyata publik pada pilot Kabupaten Karawang (1.980 poligon kandidat dalam wilayah, 107.057 tapak bangunan, 189.572 sel populasi 100 m, dan 126.000 baris curah hujan 3 tahun).
+        Pilot Kabupaten Karawang kini mengintegrasikan <strong>12 dataset aktif (17 layer peta)</strong>: batas resmi 309 desa Ajudikasi, 5.674 segmen sungai/irigasi/drainase RBI 25K &amp; DPUPR, <strong>301 kejadian banjir terverifikasi BPBD</strong>, konteks lahan RTRW 2025, 1.968 fasilitas penting (65 resmi terverifikasi + 1.903 antrean verifikasi OSM), <strong>FABDEM 30 m Bare-Earth DTM</strong>, <strong>Sentinel-1 Dual-Pol 10 m arsip penuh 2017-2025 (1.123 scene terkalibrasi lokal)</strong>, dan <strong>434.520 baris curah hujan harian CHIRPS V3 (2017-2026)</strong>.
       </p>
 
       <div class="shot-block">
         <h3>3.1 Ringkasan Eksekutif &amp; Kesiapan Layanan (<code>/overview</code>)</h3>
-        <p>Memberikan gambaran cepat bagi kepala daerah dan pimpinan OPD: ringkasan titik rawan permukiman (434 kandidat; 1.546 poligon sawah dipisahkan), 280 bangunan terpapar, puncak hujan sub-DAS, 5 Desa Teratas, antrean verifikasi analis, serta indikator jujur <em>&ldquo;Data belum tersedia&rdquo;</em> untuk arsip kejadian resmi yang belum masuk.</p>
+        <p>Memberikan gambaran cepat bagi kepala daerah dan pimpinan OPD: ringkasan titik rawan permukiman/campuran/lainnya (530 kandidat aktif dalam wilayah; 11 terkonfirmasi E1+E2 BPBD; 2.000 poligon sawah dipisahkan; 0 poligon tambak), 301 catatan kejadian banjir BPBD, puncak hujan sub-DAS 2017-2026, 5 Desa Teratas lengkap dengan jumlah kejadian BPBD, antrean verifikasi analis, serta indikator jujur untuk data instansi yang belum tersedia.</p>
         <figure>
           <img src="assets/01-overview-dashboard.png" alt="Dashboard Overview Kabupaten Karawang" />
-          <figcaption>Gambar 1. Dashboard Overview menampilkan status 10/13 dataset, banner status prototype non-resmi, Top 5 Desa Teratas, dan antrean verifikasi analis.</figcaption>
+          <figcaption>Gambar 1. Dashboard Overview menampilkan ringkasan dataset aktif, status v1-candidate, Top 5 Desa Teratas, dan antrean verifikasi analis.</figcaption>
         </figure>
       </div>
 
       <div class="shot-block page-break">
-        <h3>3.2 Eksplorasi Peta 2D Multi-Layer &amp; Cakupan DAS (<code>/map</code>)</h3>
-        <p>Memetakan batas kecamatan dan desa bersamaan dengan sub-DAS hulu hingga hilir, jaringan sungai, dan titik rawan genangan dalam 9 kelompok layer interaktif beserta pengaturan opasitas dan metadata lengkap per layer.</p>
+        <h3>3.2 Eksplorasi Peta 2D, Highlight Seleksi, &amp; Replay Historis (<code>/map</code>)</h3>
+        <p>Memetakan batas resmi kabupaten/kecamatan/desa, sub-DAS hulu–hilir, 5.674 segmen sungai/irigasi/drainase, fasilitas penting, dan kejadian banjir. Dilengkapi <strong>highlight seleksi visual</strong>, <strong>deep-link otomatis antar-halaman</strong>, serta pemutar <strong>Replay Historis (FR-17 Tingkat B)</strong> untuk memutar ulang 18 bulan kejadian banjir terverifikasi BPBD (2023–2026) berdampingan dengan curah hujan CHIRPS bulanan/harian (mode <em>Bulan Aktif</em> &amp; <em>Kumulatif</em>).</p>
         <figure>
           <img src="assets/02-map-2d-karawang-citarum.png" alt="Map Explorer 2D Karawang dan DAS Citarum" />
           <figcaption>Gambar 2. Map Explorer 2D memperlihatkan batas administrasi Karawang, sub-DAS Citarum (Hulu/Waduk/Hilir/Lokal), sungai, dan titik rawan aktif.</figcaption>
@@ -406,53 +406,53 @@
       </div>
 
       <div class="shot-block page-break">
-        <h3>3.3 Visualisasi Terrain 3D &amp; Bangunan Terdampak (<code>/map</code> Mode 3D)</h3>
-        <p>Menyajikan bentuk permukaan topografi 3D langsung dari DEM (Mendukung Copernicus GLO-30 maupun DEMNAS BIG ±8 m), preset fokus kawasan strategis, dan ekstrusi bangunan 3D MVT (<code>Z ≥ 13</code>) berlabel tinggi default indikatif (4,5 m, bukan LiDAR) sehingga pola permukiman di dalam poligon rawan (oranye) terlihat jelas. Sistem otomatis beralih ke 2D bila WebGL perangkat pengguna terbatas.</p>
+        <h3>3.3 Visualisasi Terrain 3D <em>Bare-Earth</em> &amp; Bangunan Terdampak (<code>/map</code> Mode 3D)</h3>
+        <p>Menyajikan permukaan topografi 3D langsung dari <strong>FABDEM 30 m Bare-Earth DTM</strong> (bangunan &amp; kanopi pohon dihilangkan; rata-rata <code>-1,182 m</code> lebih rendah dari GLO-30 DSM, siap naik ke <strong>DEMNAS resmi BIG ±8 m</strong>), preset kamera kawasan strategis, dan ekstrusi bangunan 3D MVT (<code>Z ≥ 13</code>) berlabel tinggi default indikatif (4,5 m, bukan LiDAR). Sistem otomatis beralih ke 2D bila WebGL perangkat terbatas.</p>
         <figure>
           <img src="assets/03-map-3d-hotspot-buildings.png" alt="Map Explorer Mode 3D dengan Terrain dan Bangunan" />
-          <figcaption>Gambar 3. Fokus 3D pada poligon KRW-HS-0013 (Kalihurip, Kec. Cikampek) memperlihatkan ekstrusi bangunan 3D oranye di dalam area rawan dan panel Inspector di sisi kanan.</figcaption>
+          <figcaption>Gambar 3. Fokus 3D pada area titik rawan memperlihatkan ekstrusi bangunan 3D oranye di dalam poligon rawan dan panel Inspector di sisi kanan.</figcaption>
         </figure>
       </div>
 
       <div class="shot-block page-break">
-        <h3>3.4 Detail Titik Rawan, <em>Flag</em> Kehati-hatian, &amp; Review Analis (<code>/hotspots</code>)</h3>
-        <p>Menjelaskan mengapa suatu lokasi ditandai, riwayat deteksi Sentinel-1 sebagai statistik deskriptif historis (bukan probabilitas), indikator fisik topografi (HAND, elevasi, lereng, jarak sungai), estimasi aset terpapar, serta alur review analis/operator dengan alasan wajib yang tercatat di audit log.</p>
+        <h3>3.4 Detail Titik Rawan 10 m Terkalibrasi, Verifikasi Lapangan, &amp; Ekspor (<code>/hotspots</code>, <code>/facilities</code>, <code>/flood-history</code>, <code>/admin</code>)</h3>
+        <p>Poligon kandidat diturunkan dari <strong>Sentinel-1 Dual-Pol 10 m (2017-2025)</strong> dengan kalibrasi koridor peri-urban (100 m) &amp; bantaran sungai (2.530 poligon dalam wilayah, total luas 10.502,6 ha; Recall ketat 100 m naik 21,2% ke 33,3%, F1 20,1% ke 36,7%; status jujur <code>v1-candidate</code> hingga arsip BPBD 2017-2022 lengkap). Dilengkapi alasan bukti E1/E2/E3, indikator FABDEM + sungai RBI/DPUPR, review analis ber-audit, <strong>CRUD &amp; Verifikasi Fasilitas</strong> (<code>/facilities</code>), <strong>Manajemen Kejadian Banjir</strong> (<code>/flood-history</code>), <strong>Ekspor CSV/GeoJSON</strong>, dan <strong>Manajemen Pengguna + Log Audit</strong> (<code>/admin</code>).</p>
         <figure>
           <img src="assets/04-hotspots-detail-audit.png" alt="Halaman Detail Titik Rawan dan Indikator E1 E3 Exposure" />
-          <figcaption>Gambar 4. Halaman Titik Rawan Genangan: pemisahan filter sawah vs permukiman, flag kehati-hatian kawasan padat / atap pabrik (KRW-HS-0013), E1, E3, dan estimasi paparan.</figcaption>
+          <figcaption>Gambar 4. Halaman Titik Rawan Genangan: pemisahan filter sawah vs permukiman, flag kehati-hatian, bukti E1/E2/E3, estimasi paparan, dan ekspor data.</figcaption>
         </figure>
       </div>
 
       <div class="shot-block page-break">
-        <h3>3.5 Peringkat Desa / Kelurahan Transparan (<code>/hotspots?tab=ranking</code>)</h3>
-        <p>Membantu Bappeda dan BPBD membandingkan prioritas desa berdasarkan indikator mentah terukur (jumlah &amp; luas titik rawan, estimasi bangunan, estimasi penduduk, dan fasilitas penting) menggunakan agregasi spasial bebas hitung ganda. Setiap baris dilengkapi tautan langsung terbang ke lokasi desa di peta 3D.</p>
+        <h3>3.5 Peringkat Desa / Kelurahan Transparan Berimbang E1 + E2 (<code>/hotspots?tab=ranking</code>, FR-10)</h3>
+        <p>Membantu Bappeda dan BPBD membandingkan prioritas <strong>195 desa</strong> (59 desa bukti gabungan E1+E2, <strong>57 desa laporan BPBD E2 saja</strong> seperti Sukamakmur &amp; Mekarmulya yang sebelumnya tertutup <em>urban blind spot</em> radar, serta 79 desa indikasi E1; total 285 desa termasuk sawah) berdasarkan indikator mentah terukur (kejadian BPBD, luas titik rawan, estimasi bangunan, penduduk, dan fasilitas) bebas hitung ganda, lengkap dengan filter profil bukti dan tautan fokus langsung ke batas desa di peta 3D.</p>
         <figure>
           <img src="assets/05-village-ranking-transparent.png" alt="Tabel Peringkat Desa Transparan" />
-          <figcaption>Gambar 5. Peringkat Desa/Kelurahan Transparan tanpa skor komposit buram, diurutkan dari estimasi bangunan terpapar terbanyak.</figcaption>
+          <figcaption>Gambar 5. Peringkat Desa/Kelurahan Transparan tanpa skor komposit buram, menyeimbangkan paparan satelit E1 dengan kejadian banjir terverifikasi BPBD (E2).</figcaption>
         </figure>
       </div>
 
       <div class="shot-block page-break">
-        <h3>3.6 Curah Hujan Harian &amp; Konteks Hulu–Waduk–Hilir (<code>/rainfall</code>)</h3>
-        <p>Menyajikan grafik hujan harian dan akumulasi kalender 3/7/30 hari per sub-DAS dan kecamatan. Platform secara eksplisit mengingatkan konteks hidrologis: pada DAS yang dikendalikan waduk (seperti kaskade Saguling–Cirata–Jatiluhur), hujan hulu tidak berbanding lurus langsung dengan genangan hilir.</p>
+        <h3>3.6 Curah Hujan Harian 2017–2026 &amp; Konteks Hulu–Waduk–Hilir (<code>/rainfall</code>)</h3>
+        <p>Menyajikan grafik hujan harian <strong>CHIRPS V3 arsip penuh 2017–2026 (434.520 baris harian mencakup banjir besar Citarum 2020–2021)</strong> serta akumulasi kalender 3/7/30 hari untuk seluruh 10 sub-DAS dan 30 kecamatan. Platform secara eksplisit mengingatkan konteks hidrologis: pada DAS berwaduk (Saguling–Cirata–Jatiluhur), hujan hulu tidak berbanding lurus langsung dengan genangan hilir.</p>
         <figure>
           <img src="assets/06-rainfall-citarum-analysis.png" alt="Grafik Curah Hujan Sub-DAS Citarum" />
-          <figcaption>Gambar 6. Pemantauan curah hujan CHIRPS 1 tahun pada sub-DAS hilir Citarum beserta perbandingan akumulasi Hulu, Zona Waduk, Hilir, dan DAS Lokal.</figcaption>
+          <figcaption>Gambar 6. Pemantauan curah hujan CHIRPS pada sub-DAS Citarum beserta perbandingan akumulasi Hulu, Zona Waduk, Hilir, dan DAS Lokal.</figcaption>
         </figure>
       </div>
 
       <div class="shot-block page-break">
         <h3>3.7 Katalog Data, Kualitas QA, &amp; Keterlacakan (<code>/data</code>)</h3>
-        <p>Mendukung tata kelola Satu Data Pemda melalui inventaris seluruh dataset, sumber, resolusi, cakupan tanggal, lisensi, verifikasi checksum SHA-256, dan status lolos QA. Dataset sumber non-resmi dikunci bervisibilitas <code>internal</code> dengan catatan keterbatasan eksplisit.</p>
+        <p>Mendukung tata kelola Satu Data Pemda melalui inventaris 12 dataset aktif, sumber, resolusi, cakupan tanggal, lisensi, verifikasi checksum SHA-256, dan status lolos QA. Dataset sumber non-resmi dikunci bervisibilitas <code>internal</code> dengan catatan keterbatasan eksplisit.</p>
         <figure>
           <img src="assets/07-data-catalog-qa.png" alt="Katalog Data dan Pemeriksaan Kualitas QA" />
-          <figcaption>Gambar 7. Katalog Data &amp; Kualitas (QA) menampilkan status 10 dataset terimpor, lisensi sumber, SHA-256, dan catatan keterbatasan.</figcaption>
+          <figcaption>Gambar 7. Katalog Data &amp; Kualitas (QA) menampilkan inventaris dataset terimpor, lisensi sumber, SHA-256, dan catatan keterbatasan.</figcaption>
         </figure>
       </div>
     </section>
 
     <section class="page-break">
-      <h2>4. Skema Penawaran Implementasi untuk Pemda</h2>
+      <h2>4. Skema Penawaran Implementasi untuk Pemda (PRD v1.1)</h2>
       <table>
         <thead>
           <tr>
@@ -464,33 +464,33 @@
         <tbody>
           <tr>
             <td><strong>Tahap 1 — Pilot Adaptasi Wilayah</strong></td>
-            <td>Konfigurasi wilayah &amp; CRS UTM Pemda, impor batas resmi kecamatan–desa &amp; sub-DAS, pengolahan arsip Sentinel-1 (3 tahun), hujan historis, topografi, dan paparan; lokakarya verifikasi BPBD/Bappeda.</td>
-            <td>Portal lokal/staging aktif khusus daerah Pemda + laporan hasil QA data &amp; lembar keterbatasan.</td>
+            <td>Konfigurasi wilayah &amp; CRS UTM Pemda, impor batas resmi desa–kecamatan, sungai/irigasi/drainase, kejadian BPBD, DEM bare-earth, hujan 2017+, arsip Sentinel-1, Peta 2D/3D, Replay Historis, CRUD &amp; verifikasi fasilitas/kejadian.</td>
+            <td>Portal lokal/staging aktif khusus daerah Pemda + laporan QA data &amp; lembar keterbatasan.</td>
           </tr>
           <tr>
-            <td><strong>Tahap 2 — Operasional Pemda (MVP)</strong></td>
-            <td>Deploy ke server/VPS Diskominfo (HTTPS, RBAC antar-OPD), otomasi worker pembaruan hujan harian &amp; deteksi per kejadian, alur riwayat banjir &amp; foto lapangan BPBD, serta kalibrasi risiko desa lokal.</td>
-            <td>Sistem operasional produksi internal Pemda dengan autentikasi OPD &amp; log audit lengkap.</td>
+            <td><strong>Tahap 2 — Operasional Pemda (<code>MVP / v1-validated</code>)</strong></td>
+            <td>Deploy ke VPS Diskominfo (HTTPS, RBAC antar-OPD), <strong>DEMNAS BIG <code>Float32</code> ±8 m + HAND internal</strong> (memenuhi sunset gate ADR-037), validasi Sentinel-1 dual-pol 10 m <code>2017+</code> (MMU adaptif <code>1.500–2.000 m²</code> / <code>5.000–10.000 m²</code>; target <code>Recall ≥ 70%</code>, <code>Precision ≥ 65%</code>, <code>FPR sawah ≤ 15%</code>), data resmi Dinkes/Disdik/BPS &amp; penakar hujan BMKG.</td>
+            <td>Sistem produksi internal Pemda tervalidasi kuantitatif dengan autentikasi OPD, preservasi <code>manual_override</code>, &amp; audit log lengkap.</td>
           </tr>
           <tr>
-            <td><strong>Tahap 3 — Integrasi Lanjutan <em>(Opsional)</em></strong></td>
-            <td>Integrasi telemetri muka air BBWS/PJT II, pos hujan BMKG, DEMNAS/LiDAR perkotaan, serta integrasi hasil model hidraulika terkalibrasi (mis. HEC-RAS 2D) dan SOP peringatan dini.</td>
-            <td>Visualisasi 3D skenario kedalaman/waktu tiba air &amp; dukungan alur peringatan sesuai SOP BPBD.</td>
+            <td><strong>Tahap 3 — Hidrodinamika 2D &amp; Peringatan Dini <em>(FR-17 Tingkat C)</em></strong></td>
+            <td>Integrasi telemetri TMA 5 simpul kritis (BBWS/PJT II), pasang surut, penampang tanggul/saluran, serta pemodelan <em>compound flooding</em> <em>engine-agnostic</em>: <strong>SFINCS (<code>HydroMT-SFINCS</code>)</strong> sebagai mesin utama terotomasi + dukungan <strong>impor resmi HEC-RAS 2D</strong> BBWS dan SOP peringatan dini BPBD.</td>
+            <td>Visualisasi 3D kedalaman <em>h(t)</em> &amp; kecepatan aliran <em>v(t)</em> per langkah waktu &amp; dukungan SOP peringatan resmi BPBD.</td>
           </tr>
         </tbody>
       </table>
 
       <div class="callout callout-warn">
-        <strong>Catatan Penting Lisensi &amp; Kepatuhan Data Resmi:</strong>
+        <strong>Catatan Penting Lisensi (<em>Sunset Gate</em> ADR-037) &amp; Kedaulatan Data:</strong>
         <ul>
-          <li><strong>Pilot Karawang pada dokumen ini</strong> memakai sumber publik non-resmi (bervisibilitas <code>internal</code>) dan dataset <strong>MERIT Hydro HAND (90 m)</strong> yang berlisensi <strong>non-komersial</strong>.</li>
-          <li><strong>Untuk kontrak resmi/komersial Pemda:</strong> batas administrasi, DEM (DEMNAS BIG ±8 m / LiDAR daerah), data bangunan/penduduk Pemda/BPS, dan arsip kejadian BPBD digunakan untuk <strong>menggantikan</strong> sumber non-komersial, atau indikator topografi diturunkan langsung dari DEM tanpa dataset terbatas.</li>
-          <li><strong>Keamanan &amp; Kedaulatan Data:</strong> Platform mendukung instalasi penuh di server/VPS milik Diskominfo Pemda (tanpa mengirim data internal ke luar), dilengkapi cookie sesi terenkripsi <code>HttpOnly</code>, proteksi CSRF, sandi <code>Argon2id</code>, dan audit log permanen.</li>
+          <li><strong>Pilot Karawang pada dokumen ini</strong> memadukan data resmi Pemda/BIG/BPBD dengan komponen prototipe non-komersial <strong>FABDEM 30 m (<code>CC-BY-NC-SA 4.0</code>)</strong> dan <strong>MERIT Hydro HAND 90 m (<code>CC-BY-NC 4.0</code>)</strong>.</li>
+          <li><strong>Syarat wajib kontrak resmi/komersial Pemda:</strong> <code>FABDEM</code> dan <code>MERIT Hydro</code> <strong>wajib diganti</strong> menggunakan <strong>DEMNAS resmi BIG (<code>Float32</code>, ±8 m)</strong> atau LiDAR daerah beserta perhitungan HAND internal.</li>
+          <li><strong>Keamanan &amp; Kedaulatan Data:</strong> Mendukung instalasi penuh <em>on-premise</em> di server Diskominfo Pemda, dilengkapi cookie sesi terenkripsi <code>HttpOnly</code>, proteksi CSRF, sandi <code>Argon2id</code>, perlindungan <code>manual_override</code> (ADR-038), dan audit log permanen.</li>
         </ul>
       </div>
 
       <p class="footer-note">
-        <strong>Flood Intelligence Platform</strong> · Materi Product Knowledge Pemda v1.0 · Disusun dari aplikasi &amp; data terverifikasi pada Pilot Kabupaten Karawang (17 Desember 2026). Modul Prakiraan &amp; Peringatan Dini ditampilkan jujur sebagai pengembangan lanjutan setelah prasyarat data resmi terpenuhi.
+        <strong>Flood Intelligence Platform</strong> · Materi Product Knowledge Pemda v2.1 · Disusun dari aplikasi &amp; data terverifikasi pada Pilot Kabupaten Karawang (26 Desember 2026, sinkron dengan PRD v1.1 &amp; kalibrasi lokal 10 m). Modul Hidrodinamika 2D &amp; Peringatan Dini ditampilkan jujur sebagai pengembangan lanjutan setelah prasyarat data resmi terpenuhi.
       </p>
     </section>
   </main>

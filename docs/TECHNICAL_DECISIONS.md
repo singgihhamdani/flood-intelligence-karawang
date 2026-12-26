@@ -1,6 +1,6 @@
 # TECHNICAL DECISIONS (ADR Log)
 
-Keputusan teknis yang **tidak dinyatakan eksplisit** di PRD (v1.1 = PRD v1.0 + [Addendum 01 Karawang](../PRD_ADDENDUM_01_KARAWANG.md)). **Status: Accepted** — seluruh ADR-001 s.d. ADR-036 disetujui pemilik produk pada 16 Desember 2026. Revisi Karawang yang dibuat sebelum persetujuan ditandai *(rev. Karawang)*. Mulai sekarang, perubahan keputusan dicatat sebagai ADR baru yang menggantikan (supersedes) ADR lama — ADR lama tidak dihapus.
+Keputusan teknis yang melengkapi [PRD_Flood_Intelligence_Kabupaten_Karawang.md](../PRD_Flood_Intelligence_Kabupaten_Karawang.md) (PRD v1.1 mandiri; menggantikan PRD v1.0 & Addendum 01). **Status: Accepted** — ADR-001 s.d. ADR-036 disetujui pada 16 Desember 2026; **ADR-037 s.d. ADR-039** ditambahkan berdasarkan keputusan audit 25 Desember 2026. Revisi Karawang yang dibuat sebelum persetujuan ditandai *(rev. Karawang)*. Perubahan keputusan dicatat sebagai ADR baru yang menggantikan/memperjelas (*supersedes / refines*) ADR lama — ADR lama tidak dihapus.
 
 Format: Konteks → Keputusan → Konsekuensi → Alternatif yang ditolak.
 
@@ -103,7 +103,7 @@ Format: Konteks → Keputusan → Konsekuensi → Alternatif yang ditolak.
 - **Keputusan:** `water_level_observations`, `discharge_observations`, `model_runs`, `warnings`, `warning_approvals`, `warning_history` didesain sekarang, dimigrasi di Phase 5.
 - **Konsekuensi:** Tidak ada skema mati; desain tetap memastikan kompatibilitas.
 
-### ADR-023 — HAND dan flow direction dimajukan ke Phase 3 *(rev. Karawang)*
+### ADR-023 — HAND dan flow direction dimajukan ke Phase 3 *(rev. Karawang; diperjelas oleh ADR-037)*
 - **Konteks:** FR-06 menyatakan flow accumulation memerlukan hydrological conditioning. Untuk banjir dataran banjir Karawang, HAND (*Height Above Nearest Drainage*) adalah indikator fisik penting bagi titik rawan (E3) dan skenario 3D Tingkat B.
 - **Keputusan:** Pemilihan metode dilakukan di awal Phase 3 dengan uji banding: (a) HAND dihitung dari DEM terkondisi (DEMNAS/GLO-30) dengan library conditioning lokal (kandidat WhiteboxTools atau pysheds — dipilih satu, dengan alasan tertulis), atau (b) produk HAND global (mis. MERIT Hydro 90 m) sebagai pendekatan awal setelah lisensi dicek. Jaringan drainase acuan memakai sungai resmi (D-09) bila tersedia, karena saluran irigasi di dataran Karawang mempengaruhi aliran.
 - **Konsekuensi:** Tidak ada hasil hidrologi dari DEM yang belum dikondisikan; keterbatasan HAND di wilayah sangat datar dan berkanal dicatat di metodologi.
@@ -112,7 +112,7 @@ Format: Konteks → Keputusan → Konsekuensi → Alternatif yang ditolak.
 - **Keputusan:** GDAL digunakan melalui wheel `rasterio`/`pyogrio` (sudah membundel GDAL); COG ditulis dengan `rio-cogeo`. Image `osgeo/gdal` hanya ditambahkan bila ada kebutuhan CLI GDAL yang tidak tercakup.
 - **Konsekuensi:** Build image cepat dan menghindari konflik versi GDAL sistem vs wheel.
 
-### ADR-025 — Metode deteksi genangan Sentinel-1 v1 (draft) *(rev. Karawang)*
+### ADR-025 — Metode deteksi genangan Sentinel-1 v1 (draft) *(rev. Karawang; diperjelas oleh ADR-039)*
 - **Konteks:** Sawah irigasi di Karawang digenangi secara musiman (masa olah tanah/tanam) dan tambak di pesisir utara berisi air semi-permanen; keduanya tampak seperti air pada radar.
 - **Keputusan (usulan):**
   1. **Deteksi anomali terhadap baseline musiman multi-tahun** pada polarisasi VV (VH pendukung), per orbit relatif: backscatter tanggal analisis dibandingkan dengan statistik (median/simpangan) akuisisi **pada periode musim yang sama** di tahun-tahun sebelumnya, sehingga genangan sawah yang "normal" untuk musimnya tidak terdeteksi sebagai anomali.
@@ -122,7 +122,7 @@ Format: Konteks → Keputusan → Konsekuensi → Alternatif yang ditolak.
   5. Output kandidat berstatus `satellite_detected` dengan `confidence_class` berbasis aturan.
 - **Konsekuensi:** Lebih berat komputasinya (butuh arsip multi-tahun) tetapi menjadi dasar FR-16. Tidak ada klaim akurasi sebelum validasi terhadap kejadian terverifikasi. Didokumentasikan di `docs/methodology/flood-detection-s1-v1.md`.
 
-### ADR-026 — Metode risk index v1 (draft) *(rev. Karawang)*
+### ADR-026 — Metode risk index v1 (draft) *(rev. Karawang; diperjelas oleh ADR-039)*
 - **Keputusan (usulan):** Indeks berbasis indikator per **desa**: komponen *hazard* (bukti titik rawan genangan: luas, frekuensi, kelas bukti; indikator topografis), *exposure* (bangunan, populasi, fasilitas di titik rawan), *vulnerability* (bila data tersedia). Normalisasi min-max, bobot transparan dan **berlabel provisional** sampai disepakati pemangku kepentingan; komponen hilang dicatat, tidak diisi nol. Diberi label "indeks kerentanan/indikasi", bukan probabilitas banjir.
 - **Konsekuensi:** Memenuhi FR-10 (transparan, berversi, dapat dijelaskan).
 
@@ -139,7 +139,7 @@ Format: Konteks → Keputusan → Konsekuensi → Alternatif yang ditolak.
 - **Keputusan:** *Administratif* (Kabupaten Karawang), *deteksi* (Karawang + buffer) untuk pemrosesan Sentinel-1 10 m, *hidrologis* (seluruh DAS Citarum + DAS lokal yang melintasi Karawang) untuk hujan, terrain, dan konteks hidrologi. Hujan diringkas per sub-DAS (`hydrological_units`), bukan satu angka DAS.
 - **Konsekuensi:** Volume pemrosesan radar tetap terkendali; pengaruh hulu tetap terlihat; hubungan hulu–hilir yang dimoderasi waduk tidak disederhanakan secara keliru.
 
-### ADR-029 — Metode titik rawan genangan v1 (draft)
+### ADR-029 — Metode titik rawan genangan v1 (draft) *(diperjelas oleh ADR-039)*
 - **Keputusan (usulan):**
   1. Dari arsip Sentinel-1 (wilayah deteksi), hitung per piksel: jumlah observasi valid dan jumlah deteksi anomali (ADR-025) → raster **frekuensi genangan** (COG).
   2. Ekstraksi poligon titik rawan: piksel dengan jumlah deteksi ≥ ambang (parameter wilayah) dan minimum mapping unit → poligon + centroid.
@@ -148,7 +148,7 @@ Format: Konteks → Keputusan → Konsekuensi → Alternatif yang ditolak.
   5. Setiap titik rawan menyimpan komponen bukti dan kalimat alasan klasifikasi; review manusia dapat mengonfirmasi/menolak.
 - **Konsekuensi:** Output transparan dan dapat diaudit, bukan skor kotak hitam. Dokumen `docs/methodology/inundation-hotspots-v1.md` wajib ada sebelum layer dipublikasikan.
 
-### ADR-030 — 3D Scenario Viewer bertingkat dengan terrain dari DEM sendiri
+### ADR-030 — 3D Scenario Viewer bertingkat dengan terrain dari DEM sendiri *(Tingkat B & C diperbarui oleh ADR-037)*
 - **Keputusan:** Terrain 3D memakai DEM COG milik platform yang disajikan TiTiler dengan encoding *terrain-RGB/terrarium* sebagai sumber `raster-dem` MapLibre (tanpa API key pihak ketiga). Tingkat A (data nyata) dan B (replay & skenario HAND indikatif) di Phase 4; Tingkat C (hasil model hidraulika per langkah waktu) di Phase 5. Frame animasi disimpan sebagai `data_assets` dengan `time_index`, di-pre-tile, dan dimuat di awal. Efek hujan/kilat (bila ada) memakai layer WebGL kustom yang dapat dimatikan dan menghormati `prefers-reduced-motion`. Leafmap dipakai di `notebooks/` untuk prototipe style 3D dan demo HTML berlabel.
 - **Konsekuensi:** Tidak ada angka kedalaman, luas simulasi, lead time, atau efek intervensi sebelum Tingkat C tersedia. Prototipe `simulasi_karawang.html` menjadi rujukan visual, bukan rujukan angka.
 
@@ -193,3 +193,37 @@ Format: Konteks → Keputusan → Konsekuensi → Alternatif yang ditolak.
   4. Autentikasi minimal (login, sesi, 3 role di-seed, pengguna via CLI) memakai desain final ADR-004/005.
   5. Metodologi berstatus `v0-prototype` dan `unvalidated`.
 - **Konsekuensi:** Prototype ringan dan tetap sejalan dengan arsitektur final; tidak ada kode yang dibuang, hanya backend/adapter yang ditambah di MVP.
+
+---
+
+## ADR tambahan — Revisi Audit Lintas Dokumen (25 Desember 2026)
+
+### ADR-037 — Pembatasan HAND pada Dataran Bertanggul & Kontrak Engine-Agnostic FR-17 Tingkat C *(memperbarui ADR-023 & ADR-030)*
+- **Konteks:** Dataran tengah–utara Karawang sangat landai (`0–15 m dpl`) dan dipotong oleh jaringan saluran irigasi teknis bertanggul (*Saluran Induk Tarum Barat/Utara/Timur*), tanggul Citarum, dan tol Jakarta–Cikampek. Metode HAND (*bathtub static connectivity*) tidak dapat memodelkan tanggul, pintu air, maupun efek *impounding*. Selain itu, `HEC-RAS 2D` bersifat *Windows-centric* dan lambat untuk simulasi *compound flooding* skala seluruh kabupaten.
+- **Keputusan:**
+  1. **HAND dibatasi hanya sebagai indikator konteks fisik E3** dan **tidak digunakan** untuk membuat skenario luasan berbasis tinggi muka air di FR-17 Tingkat B.
+  2. **FR-17 Tingkat B** difokuskan pada **Replay Historis** deteksi satelit Sentinel-1 terverifikasi dan catatan kejadian banjir BPBD (`D-10`) per tanggal kejadian.
+  3. **FR-17 Tingkat C** ditetapkan **engine-agnostic** pada kontrak data (`model_runs` menyimpan raster COG / NetCDF standar untuk kedalaman $h(t)$ dan kecepatan $v(t)$ per langkah waktu, dilengkapi metrik kalibrasi NSE/RMSE/CSI).
+  4. **SFINCS (`HydroMT-SFINCS`)** ditetapkan sebagai mesin simulasi utama terotomasi di Linux/Docker untuk skenario *compound flooding* skala kabupaten Karawang (fluvial + pluvial + pasang surut + *subgrid levees*), sambil tetap mendukung **impor hasil HEC-RAS 2D resmi** dari BBWS Citarum/konsultan (dan ANUGA opsional untuk *levee breach* lokal).
+  5. **Sunset Gate Lisensi Non-Komersial:** `MERIT Hydro (CC-BY-NC 4.0)` wajib diganti dengan HAND internal berbasis **DEMNAS BIG (±8 m)** (datum vertikal `EGM2008`) sebelum rilis produksi atau kontrak komersial Pemda.
+- **Konsekuensi:** Mencegah peta skenario luasan HAND yang menyesatkan secara fisik; arsitektur Tingkat C siap diotomasi penuh di stack Python/Linux tanpa menolak produk standar PUPR (`HEC-RAS 2D`).
+- **Ditolak:** Skenario luasan berbasis HAND 90 m di wilayah bertanggul; mengunci platform hanya pada HEC-RAS 2D.
+
+### ADR-038 — Tata Kelola Edit Manual (`manual_override`), Rekonsiliasi Re-Import, & Transisi Operasional
+- **Konteks:** Platform kini mendukung CRUD & verifikasi fasilitas penting (`/map`, `/facilities`), kejadian banjir (`/map`, `/flood-history`), dan review hotspot (`/hotspots`). Tanpa kebijakan tata kelola, impor ulang dataset resmi (Dinkes/Disdik/BPBD) berisiko menimpa hasil kerja lapangan operator.
+- **Keputusan:**
+  1. **Preservasi `manual_override` (Wajib):** Setiap record dengan `manual_override=true` (atau status verifikasi/review/catatan yang dibuat petugas) **tidak boleh ditimpa secara diam-diam** saat re-import data resmi baru. Impor ulang wajib melewatkan field yang telah diverifikasi manual atau memasukkannya ke antrean rekonsiliasi yang diaudit (`audit_logs`).
+  2. **Review Berjenjang (*Maker–Checker*) & Bukti Lapangan (MVP):** Promosi status berdampak tinggi (`confirmed` pada hotspot/kejadian) disiapkan untuk mendukung verifikasi dua lapis opsional serta lampiran foto/nomor surat kejadian BPBD.
+  3. **Transisi Akun GEE (Phase 3B):** Sebelum serah terima operasional ke Pemkab Karawang, autentikasi GEE wajib dipindahkan dari akun pribadi pemilik produk (ADR-033) ke akun/proyek Google Cloud resmi instansi.
+- **Konsekuensi:** Pekerjaan lapangan petugas terjaga secara permanen lintas siklus pembaruan data; mengurangi risiko *single point of failure* akun pribadi.
+
+### ADR-039 — Standar Validasi SAR & Hotspot `v1-validated` *(memperjelas ADR-025, ADR-026, ADR-029)*
+- **Konteks:** Pada `v0-prototype`, baseline 2 musim (`wet`/`dry`) dengan VV tunggal belum cukup meredam pola tanam padi IP200–IP300 golongan air PJT II; kegagalan Sentinel-1B (Des 2021) menurunkan revisit ke 12 hari; jendela 3 tahun (2023–2026) melewatkan banjir besar 2020–2021; serta *double-bounce* + MMU 5.000 m² pada grid 20 m menimbulkan *urban blind spot* yang berpotensi membiaskan peringkat desa FR-10.
+- **Keputusan:**
+  1. **Prototype:** Tetap menggunakan jendela deteksi kejadian 3 tahun terakhir, namun perhitungan baseline musiman sawah/tambak di GEE tetap memanfaatkan **arsip penuh sejak 2017** (bila beban komputasi memungkinkan) untuk menekan bias anomali iklim (El Niño 2023–2024).
+  2. **Syarat Wajib Naik ke `v1-validated`:**
+     - Arsip penuh **Sentinel-1 & CHIRPS sejak 2017** (mencakup banjir besar Februari 2020 & Februari 2021).
+     - Baseline musiman ***rolling window* ±30–45 hari / per bulan** (persentil P15/MAD) + **dual-pol `VV+VH`** (`VH/VV`) + integrasi masker sawah/tambak RTRW (`D-14`/`D-15`) sejak prapemrosesan radar + normalisasi *orbit overlap*.
+     - **MMU adaptif** per konteks lahan (`1.500–2.000 m²` pada `settlement`, `5.000–10.000 m²` pada `cropland`/`other`, pada grid 10 m).
+     - Aturan fusi E1–E2 normatif (`exact/street ≤ 100 m`, `approximate ≤ 250 m`, `village` konteks tanpa auto-promote) dan keseimbangan bobot bukti **E2 terverifikasi BPBD** pada peringkat desa FR-10 untuk memitigasi *urban blind spot* SAR.
+- **Konsekuensi:** Menghilangkan ketidaksinkronan antara dokumen metodologi dan kode, sekaligus menetapkan syarat ilmiah terukur sebelum menaikkan status dari `v0-prototype` ke `v1-validated`.

@@ -68,6 +68,7 @@ describe("MapLibre overlay Z-order and hit-test priority", () => {
     expect(zOrder).toEqual([
       "fip-raster-dem",
       "fip-fill-admin",
+      "fip-fill-admin-villages",
       "fip-line-admin-villages",
       "fip-line-admin",
       "fip-fill-hydro",
@@ -114,6 +115,7 @@ describe("MapLibre overlay Z-order and hit-test priority", () => {
     const zOrder = computeCanonicalZOrder([facilities, buildingsMvt, admin]);
     expect(zOrder).toEqual([
       "fip-fill-admin",
+      "fip-fill-admin-villages",
       "fip-line-admin-villages",
       "fip-line-admin",
       "fip-mvt-fill-karawang-buildings-openbuildings",

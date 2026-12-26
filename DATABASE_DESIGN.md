@@ -6,7 +6,7 @@
 | DBMS | PostgreSQL 17 + PostGIS 3.5 (versi final dipin di Phase 0) |
 | Ekstensi | `postgis`, `citext` (email case-insensitive), `pg_trgm` (pencarian nama wilayah) |
 | ORM / migration | SQLAlchemy 2 + GeoAlchemy2, Alembic |
-| Sumber | PRD v1.0 §9 (rancangan konseptual) + [PRD Addendum 01 Karawang](PRD_ADDENDUM_01_KARAWANG.md) — dokumen ini adalah *physical schema* awal |
+| Sumber | [PRD_Flood_Intelligence_Kabupaten_Karawang.md](PRD_Flood_Intelligence_Kabupaten_Karawang.md) (PRD v1.1 mandiri) — dokumen ini adalah *physical schema* aktif |
 
 ---
 
@@ -284,9 +284,10 @@ UK: (`code`, `valid_from`). Pemekaran/perubahan batas → baris versi baru, bari
 | geom | geometry(Point, 4326) | NN, GiST |
 | admin_area_id | uuid | FK administrative_areas (desa/kelurahan; diisi via spatial join) |
 | source_asset_id | uuid | FK NN |
-| source_feature_id | text | ID di sumber (mis. OSM id) untuk deduplikasi; UK (`source_asset_id`, `source_feature_id`) |
+| source_feature_id | text | ID di sumber (mis. OSM id atau `manual/<uuid>`) untuk deduplikasi; UK (`source_asset_id`, `source_feature_id`) |
 | verification_status | text | CHECK in (`unverified`,`verified`) |
-| attributes | jsonb | |
+| attributes | jsonb | Metadata tambahan sumber & verifikasi manual (`manual_override`, `verification_note`, `verified_by`, `verified_at`, `deactivated_reason`) |
+| is_current | boolean | NN, default `true` (*soft-delete* saat dinonaktifkan agar relasi historis terjaga) |
 
 #### `buildings`
 | Kolom | Tipe | Constraint |

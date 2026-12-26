@@ -45,4 +45,23 @@ describe("IndicatorCard data-truthful invariants", () => {
     expect(screen.getByText("Non-resmi (prototype)")).toBeInTheDocument();
     expect(screen.getByText("16 Des 2026, 15:00 WIB")).toBeInTheDocument();
   });
+
+  it("renders an accessible navigation link and micro-action when href is provided", () => {
+    render(
+      <IndicatorCard
+        label="Kejadian Banjir Tercatat"
+        status="unavailable"
+        value={null}
+        href="/hotspots?tab=events"
+        actionLabel="Catat kejadian manual"
+        unavailableReason="Belum ada catatan kejadian diimpor."
+      />,
+    );
+
+    const link = screen.getByRole("link", {
+      name: "Kejadian Banjir Tercatat — Catat kejadian manual",
+    });
+    expect(link).toHaveAttribute("href", "/hotspots?tab=events");
+    expect(screen.getByText("Catat kejadian manual")).toBeInTheDocument();
+  });
 });

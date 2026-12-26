@@ -57,6 +57,22 @@ try {
         Write-Warning "PD-01 folder not found at $Pd01Src. Run scripts/data/fetch_hdx_boundaries.py first."
     }
 
+    # 3b. Official BPBD D-10 validation events CSV (needed by N5 v1-validated quantitative check)
+    $BpbdSrc = Join-Path $RepoRoot "data\inbox\d10_bpbd_flood_events\karawang_bpbd_flood_events.csv"
+    if (Test-Path $BpbdSrc) {
+        $BpbdDest = Join-Path $StageDir "inputs\d10_bpbd_flood_events"
+        New-Item -ItemType Directory -Force -Path $BpbdDest | Out-Null
+        Copy-Item $BpbdSrc $BpbdDest
+    }
+
+    # 3c. Official D-01 309 village boundaries GPKG (needed by N5 village-polygon BPBD evaluation)
+    $VillSrc = Join-Path $RepoRoot "data\inbox\d01_pemda_boundaries\karawang_admin_ajudikasi.gpkg"
+    if (Test-Path $VillSrc) {
+        $VillDest = Join-Path $StageDir "inputs\d01_pemda_boundaries"
+        New-Item -ItemType Directory -Force -Path $VillDest | Out-Null
+        Copy-Item $VillSrc $VillDest
+    }
+
     # 4. Record current local git commit for manifest traceability (ADR-033)
     Push-Location $RepoRoot
     try {

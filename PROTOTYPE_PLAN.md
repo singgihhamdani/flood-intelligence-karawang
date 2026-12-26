@@ -2,9 +2,9 @@
 
 | Item | Detail |
 |---|---|
-| Versi | 0.2 — **disetujui pemilik produk** (16 Des 2026) |
-| Tanggal | 16 Desember 2026 |
-| Dasar | PRD v1.1 (PRD v1.0 + [Addendum 01 Karawang](PRD_ADDENDUM_01_KARAWANG.md)), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), ADR-001 s.d. ADR-036 |
+| Versi | 0.3 — disinkronkan pasca-integrasi data resmi Pemda/BPBD & audit 25 Des 2026 |
+| Tanggal | 25 Desember 2026 *(baseline awal 16 Des 2026)* |
+| Dasar | [PRD_Flood_Intelligence_Kabupaten_Karawang.md](PRD_Flood_Intelligence_Kabupaten_Karawang.md) (PRD v1.1 mandiri), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), ADR-001 s.d. ADR-039 |
 | Lingkungan | Local development (laptop RAM ±8 GB), Git lokal, akun GEE milik pemilik produk |
 | Data | Sumber publik (sebagian non-resmi) sesuai [DATA_REQUIREMENTS.md §9](docs/DATA_REQUIREMENTS.md) — **berlabel prototype, tidak untuk publikasi** |
 
@@ -37,20 +37,21 @@ Prototype berhasil bila pengguna dapat:
 
 ## 2. Cakupan: Prototype vs MVP
 
-| Area | Prototype | Ditunda ke MVP |
+| Area | Prototype *(aktual P0–P5 + CRUD Operasional)* | Ditunda ke MVP |
 |---|---|---|
-| Frontend | Shell + navigasi; halaman **Overview (ringkas)**, **Map Explorer 2D/3D**, **Titik Rawan Genangan**, **Curah Hujan**, **Katalog Data**; menu lain *Coming later* | Halaman Flood History penuh, Risk, Admin, Scenario Viewer Tingkat B |
-| Autentikasi | Login/logout, sesi HttpOnly, role `admin`/`analyst`/`viewer` di-seed; pengguna dibuat via CLI; audit untuk aksi review | UI manajemen pengguna, rate limit lanjutan, halaman audit |
+| Frontend | Shell + navigasi; halaman **Overview**, **Map Explorer 2D/3D** (termasuk highlight seleksi & CRUD peta), **Titik Rawan Genangan**, **Histori Kejadian (`/flood-history`)**, **Verifikasi Fasilitas (`/facilities`)**, **Curah Hujan**, **Katalog Data**, **Audit & Admin (`/admin`)**; menu lanjutan *Coming later* | Risk Assessment indeks penuh (`FR-10`), Manajemen Pengguna UI, 3D Scenario Viewer Tingkat B (*Replay Historis*) |
+| Autentikasi | Login/logout, sesi HttpOnly, role `admin`/`analyst`/`operator`/`viewer`; pengguna dibuat via CLI; penampil `audit_logs` di `/admin` untuk `admin` | UI manajemen pengguna, rate limit lanjutan (Redis), *maker–checker* opsional |
 | Pemrosesan berat | **Notebook Colab + GEE** → ekspor + manifest (ADR-033) | Otomasi worker (Phase 3B) |
 | Job di platform | **Runner CLI** (`python -m app.cli ...`) memakai service & tabel `processing_jobs`/`processing_logs` yang sama | Celery + Redis + scheduler, job dari UI |
 | Penyimpanan raster | **Volume filesystem** (`file://`) di balik abstraksi storage yang sama | Object storage S3 (MinIO/managed) |
 | Penyajian raster | TiTiler kustom (allowlist asset) membaca COG dari volume | Sama, membaca dari S3 |
 | Vektor besar | MVT dari PostGIS untuk bangunan | Sama |
-| Kejadian banjir | Import BNPB DIBI (presisi kabupaten/kecamatan) + **input manual sederhana** oleh analyst | Workflow verifikasi penuh, bukti foto, data BPBD |
-| Titik rawan | Ekstraksi + kelas bukti + konteks lahan + review + peringkat desa | Validasi formal dengan data BPBD |
-| Exposure | Bangunan, penduduk (estimasi), fasilitas di titik rawan & per desa | Ruas jalan, ekspor laporan |
-| Curah hujan | CHIRPS harian → zonal per sub-DAS & kecamatan (tabel + grafik) | IMERG, pembanding stasiun, peta hujan per tanggal |
-| 3D | Terrain dari DEM (TiTiler terrain-RGB), titik rawan & batas di atas terrain, preset kamera (Tingkat A) | Replay & skenario HAND (Tingkat B), Tingkat C |
+| Kejadian banjir | Arsip resmi **BPBD Karawang (`D-10`: 33 titik GPS + 268 rekap 2023–2025)** + CRUD & verifikasi penuh di `/flood-history` & `/map` | Lampiran bukti foto/surat lapangan & workflow *maker–checker* |
+| Fasilitas penting | Data hibrida (`D-18`: 65 resmi Pemda/BPBD + 1.903 OSM) + **CRUD, geser pin, & verifikasi satuan/massal** (`/facilities` & `/map`) | Penggantian seluruh faskes/sekolah OSM dengan data resmi Dinkes & Disdik |
+| Titik rawan | Ekstraksi + kelas bukti (E1/E2/E3) + konteks lahan RTRW 2025 + review + peringkat desa | Validasi formal **`v1-validated`** (arsip penuh ≥ 2017, dual-pol, MMU adaptif) |
+| Exposure | Bangunan, penduduk (estimasi), fasilitas di titik rawan & per desa | Ruas jalan (`D-19`), ekspor laporan PDF |
+| Curah hujan | CHIRPS harian → zonal per sub-DAS & kecamatan (tabel + grafik) | IMERG, pembanding stasiun (`D-12`), konteks TMA/waduk (`D-11`) & pasang surut (`D-25`) |
+| 3D | Terrain dari DEM (TiTiler terrain-RGB), titik rawan, batas, bangunan 3D, preset kamera (Tingkat A) | **Replay Historis** (Tingkat B, tanpa skenario HAND — ADR-037), **SFINCS / HEC-RAS 2D** (Tingkat C) |
 | QA data | Validasi import (CRS, geometri, extent, manifest, COG) + tampilan hasil QA di katalog | Freshness terjadwal |
 | Kualitas kode | Quality gate lokal `scripts/check.ps1` | CI remote |
 
@@ -123,6 +124,8 @@ flowchart LR
 | PD-11 | Bangunan (area titik rawan + buffer) | Google Open Buildings v3 (GEE) | Notebook N6 | GeoJSON/GeoParquet → `buildings` | Data publik (estimasi ML) |
 | PD-12 | Populasi grid 100 m | WorldPop (GEE) | Notebook N6 | COG → `population_grids` | Estimasi model |
 | PD-13 | Kejadian banjir | BNPB DIBI + input manual analyst | Unduh/rekap manual → CSV templat | `flood_events` | Laporan (presisi dicatat) |
+
+> **Status Pembaruan Data Aktual:** Pada implementasi terkini, PD-01 (batas administrasi), PD-09 (sungai/irigasi/drainase), PD-13 (kejadian banjir), konteks lahan sawah/tambak (`D-14`/`D-15`), dan sebagian PD-10 (`65` fasilitas resmi) **telah digantikan/diperkaya oleh data resmi Pemda Karawang, BIG RBI 25K, RTRW 2025, dan BPBD Karawang** (`12/13` dataset aktif). Rincian aktual sumber resmi vs open-source merujuk ke [docs/DATA_SOURCES_MATRIX.md](docs/DATA_SOURCES_MATRIX.md).
 
 Ukuran perkiraan seluruh data prototype < 3 GB; file mentah di `data/inbox/` (git-ignored), COG di volume Docker (drive C:).
 
@@ -236,7 +239,7 @@ Estimasi untuk 1 developer/agent; waktu eksekusi notebook di GEE bergantung antr
 
 | Komponen | v0-prototype | Keterbatasan yang ditampilkan |
 |---|---|---|
-| Deteksi anomali S1 | VV (VH pendukung), per orbit relatif; **jendela analisis 3 tahun terakhir**; baseline musiman dihitung dari **periode referensi sebelumnya** (usulan 2017–2023) per bulan/musim; anomali bila backscatter di bawah baseline dengan ambang terdokumentasi | Belum divalidasi; ambang dipilih dari uji visual; kepadatan akuisisi berbeda antar-tahun (perubahan konstelasi Sentinel-1) |
+| Deteksi anomali S1 | VV (VH pendukung pada v1), per orbit relatif; **jendela deteksi kejadian 3 tahun terakhir**, sedangkan **baseline musiman tetap memanfaatkan arsip penuh sejak 2017** di GEE (bila komputasi memungkinkan) agar tidak bias oleh anomali El Niño | Belum divalidasi; jeda lintas naik ke 12 hari pasca kegagalan Sentinel-1B (Des 2021); jendela 3 tahun melewatkan banjir besar 2020–2021 (wajib arsip penuh ≥ 2017 pada `v1-validated`) |
 | Sawah | Flag dari WorldCover/Dynamic World; baseline musiman meredam genangan irigasi rutin | Genangan sawah tidak rutin masih dapat terdeteksi |
 | Tambak | Mask dari JRC GSW (air musiman/permanen) di pesisir | Tambak baru/kering dapat lolos |
 | Titik rawan | Jumlah deteksi ≥ ambang + minimum mapping unit; kelas bukti E1/E2/E3 | Kelas `confirmed` jarang selama data kejadian hanya presisi kabupaten/kecamatan |
@@ -261,15 +264,16 @@ Semua metodologi berstatus `v0-prototype`, `unvalidated`, dan dinaikkan ke v1 di
 
 ---
 
-## 10. Keputusan Tercatat (16 Desember 2026)
+## 10. Keputusan Tercatat (16 & 25 Desember 2026)
 
-1. **Kategori penggunaan: non-komersial.** Dataset berlisensi non-komersial (mis. MERIT Hydro untuk HAND) boleh dipakai; lisensinya tetap dicatat di dataset card.
-2. **Periode arsip: 3 tahun terakhir** sebagai jendela analisis titik rawan dan curah hujan (mulai 3 tahun sebelum tanggal eksekusi notebook hingga akuisisi terbaru). Baseline musiman Sentinel-1 memakai periode referensi sebelumnya (usulan 2017–2023) agar "kondisi normal" musiman dapat diestimasi; periode final dicatat di manifest & metodologi.
+1. **Kategori penggunaan: non-komersial** hingga serah terima Pemda. Dataset berlisensi non-komersial (`MERIT Hydro`, `CC-BY-NC 4.0`) boleh dipakai khusus prototype, dengan ***sunset gate* wajib menggantinya dengan HAND internal berbasis DEMNAS BIG (±8 m)** sebelum rilis produksi/kontrak instansi.
+2. **Periode arsip & baseline:** Prototype memakai **jendela deteksi 3 tahun terakhir**, namun perhitungan **baseline musiman sawah/tambak di GEE tetap memanfaatkan arsip penuh sejak 2017** (bila beban komputasi memungkinkan) agar tidak bias oleh anomali iklim. **Arsip penuh Sentinel-1 & CHIRPS sejak 2017** (mencakup banjir besar 2020–2021) menjadi syarat wajib naik ke `v1-validated` (ADR-039).
 3. **Pelaksana notebook: pemilik produk** menjalankan notebook di Colab dan menaruh hasil unduhan di `data/inbox/`.
 4. **Audiens demo: internal dan BPBD/instansi** — paket demo memuat lembar keterbatasan non-teknis dan banner prototype.
+5. **Preservasi edit manual (`manual_override`):** Status verifikasi, review, dan catatan operator tidak boleh tertimpa saat re-import data resmi baru (ADR-038).
 
 ---
 
 ## 11. Transisi Prototype → MVP
 
-Yang tinggal ditambahkan (mengikuti [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)): Celery + Redis + scheduler (Phase 3B), object storage S3, UI manajemen pengguna & audit, Flood History & workflow verifikasi penuh, deteksi per kejadian dari UI, IMERG & muka air/waduk, risk index per desa, 3D Tingkat B, penggantian data prototype dengan data resmi (BIG, KLHK, BPBD), validasi metodologi v1, dan Milestone R (VPS).
+Yang tinggal ditambahkan (mengikuti [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)): Celery + Redis + scheduler (Phase 3B), object storage S3, UI manajemen pengguna & lampiran bukti lapangan, deteksi per kejadian dari UI, IMERG, TMA simpul hilir (`D-11`: Jatiluhur/Curug/Walahar/Cibeet/Tanjungpura), pasang surut konteks (`D-25`), risk index per desa dengan mitigasi bias urban, **3D Tingkat B (*Replay Historis*, tanpa skenario HAND — ADR-037)**, penggantian data prototype tersisa (`D-02` KLHK/BBWS, **`D-03` DEMNAS BIG menggantikan MERIT Hydro**, Dinkes/Disdik/BPS), validasi metodologi **`v1-validated`** (arsip penuh ≥ 2017), dan Milestone R (VPS).

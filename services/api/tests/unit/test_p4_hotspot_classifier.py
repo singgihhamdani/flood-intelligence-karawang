@@ -201,3 +201,35 @@ class TestLandContextFlagsAndReviewStateMachine:
         assert "bukan probabilitas banjir" in text
         assert "HAND rata-rata 1.2 m" in text
         assert "sensitivitas radar terbatas" in text
+
+
+def test_mega_polygon_with_10_plus_buildings_rescued_to_mixed() -> None:
+    # Vast rural floodplain polygon (99.9% cropland) inundating 30 houses -> rescued to 'mixed'
+    assert (
+        classify_land_context(
+            frac_settlement=0.0009,
+            frac_cropland=0.996,
+            frac_aquaculture=0.0,
+            frac_other=0.0032,
+            exposed_buildings_count=30,
+        )
+        == "mixed"
+    )
+    # Single hut/shed (< 10 buildings) stays pure cropland
+    assert (
+        classify_land_context(
+            frac_settlement=0.0,
+            frac_cropland=0.99,
+            exposed_buildings_count=2,
+        )
+        == "cropland"
+    )
+    # Coastal pond mega-polygon inundating >= 10 houses -> rescued to 'mixed'
+    assert (
+        classify_land_context(
+            frac_settlement=0.01,
+            frac_aquaculture=0.80,
+            exposed_buildings_count=12,
+        )
+        == "mixed"
+    )

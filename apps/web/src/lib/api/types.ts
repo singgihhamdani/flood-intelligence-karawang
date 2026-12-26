@@ -169,12 +169,16 @@ export interface OverviewIndicator {
   unavailable_reason: string | null;
 }
 
+export type VillageEvidenceProfile = "e1_and_e2" | "e1_only" | "e2_reported_only";
+
 export interface OverviewVillageRankItem {
   area_id: string;
   village_name: string;
   district_name: string;
   hotspot_count: number;
   hotspot_area_ha?: number | null;
+  verified_event_count?: number;
+  evidence_profile?: VillageEvidenceProfile;
   exposed_buildings: number | null;
   exposed_population?: number | null;
   exposed_facilities?: number | null;
@@ -341,6 +345,7 @@ export interface HotspotEvidenceItem {
   flood_event_id: string | null;
   event_title: string | null;
   event_start: string | null;
+  time_precision?: string | null;
   location_precision: string | null;
   verification_status: string | null;
   source_reference: string | null;
@@ -392,6 +397,10 @@ export interface VillageRankingItem {
   hotspot_count: number;
   confirmed_count: number;
   hotspot_area_ha: number;
+  verified_event_count: number;
+  precise_event_count: number;
+  latest_event_at: string | null;
+  evidence_profile: VillageEvidenceProfile;
   exposed_buildings: number | null;
   total_buildings_in_village: number | null;
   exposed_building_area_m2: number | null;
@@ -418,6 +427,9 @@ export interface FloodEventItem {
   reported_depth_cm: number | null;
   reported_impacts: Record<string, unknown>;
   verification_status: string;
+  verified_by_name: string | null;
+  verified_at: string | null;
+  verification_note: string | null;
   data_origin: string;
   centroid: [number, number] | null;
   area_names: string[];
@@ -429,7 +441,7 @@ export interface FloodEventCreatePayload {
   title: string;
   event_start: string;
   event_end?: string | null;
-  time_precision?: "exact" | "date" | "month";
+  time_precision?: "exact" | "date" | "month" | "year" | "unknown";
   location_precision: "exact" | "approximate" | "street" | "village" | "district" | "regency";
   lon?: number | null;
   lat?: number | null;
@@ -443,12 +455,66 @@ export interface FloodEventCreatePayload {
   verification_status?: "unverified" | "under_review" | "verified" | "rejected";
 }
 
+export interface FloodEventUpdatePayload {
+  title?: string;
+  event_start?: string;
+  event_end?: string | null;
+  time_precision?: "exact" | "date" | "month" | "year" | "unknown";
+  location_precision?: "exact" | "approximate" | "street" | "village" | "district" | "regency";
+  lon?: number | null;
+  lat?: number | null;
+  location_description?: string | null;
+  description?: string | null;
+  source_type?: "bpbd" | "bnpb" | "pemda" | "field_survey" | "news_media" | "community" | "other";
+  source_reference?: string;
+  source_url?: string | null;
+  reported_depth_cm?: number | null;
+  verification_status?: "unverified" | "under_review" | "verified" | "rejected";
+  verification_note?: string | null;
+}
+
+export interface FloodEventVerifyPayload {
+  verification_status: "unverified" | "under_review" | "verified" | "rejected";
+  verification_note?: string | null;
+}
+
 export interface FloodEventCreateResult {
   event: FloodEventItem;
   linked_area_count: number;
   linked_hotspot_ids: string[];
   promoted_hotspot_ids: string[];
   link_policy_note: string;
+}
+
+export interface FloodReplayMonth {
+  month: string;
+  event_count: number;
+  verified_count: number;
+  precise_count: number;
+  affected_villages_count: number;
+  top_areas: string[];
+  max_depth_cm: number | null;
+  avg_depth_cm: number | null;
+  bbox: [number, number, number, number] | null;
+  rainfall_total_mm: number | null;
+  rainfall_max_daily_mm: number | null;
+  rainfall_days: number;
+}
+
+export interface FloodReplayTimeline {
+  region_code: string;
+  total_events: number;
+  verified_events: number;
+  rainfall_min_date: string | null;
+  rainfall_max_date: string | null;
+  rainfall_source_note: string;
+  frames: FloodReplayMonth[];
+}
+
+export interface FloodEventDeleteResult {
+  id: string;
+  deleted: boolean;
+  recomputed_hotspot_count: number;
 }
 
 export interface RainfallZoneSummary {
@@ -529,4 +595,240 @@ export interface RainfallCompareData {
   end_date: string | null;
   reservoir_notice: string;
   groups: RainfallCompareGroup[];
+}
+
+export type FacilityTypeCode =
+  | "school"
+  | "hospital"
+  | "puskesmas"
+  | "clinic"
+  | "fire_station"
+  | "police"
+  | "government_office"
+  | "evacuation_site"
+  | "other";
+
+export type FacilityVerificationStatus = "unverified" | "verified";
+
+export interface FacilityItem {
+  id: string;
+  name: string | null;
+  facility_type: FacilityTypeCode | string;
+  verification_status: FacilityVerificationStatus | string;
+  admin_area_id: string | null;
+  admin_area_name: string | null;
+  in_admin_region: boolean;
+  source_feature_id: string | null;
+  lon: number | null;
+  lat: number | null;
+  verification_note: string | null;
+  verified_by: string | null;
+  verified_at: string | null;
+  manual_override: boolean;
+  updated_at: string | null;
+}
+
+export interface FacilityCreatePayload {
+  name: string;
+  facility_type: FacilityTypeCode;
+  lon: number;
+  lat: number;
+  verification_status?: FacilityVerificationStatus;
+  verification_note?: string | null;
+}
+
+export interface FacilityUpdatePayload {
+  name?: string;
+  facility_type?: FacilityTypeCode;
+  lon?: number;
+  lat?: number;
+  verification_status?: FacilityVerificationStatus;
+  verification_note?: string | null;
+}
+
+export interface FacilityVerifyPayload {
+  verification_status: FacilityVerificationStatus;
+  verification_note?: string | null;
+}
+
+export interface FacilityDeleteResult {
+  id: string;
+  is_current: boolean;
+  deactivated_at: string;
+}
+
+export interface FacilityBulkVerifyPayload {
+  facility_ids: string[];
+  verification_status: FacilityVerificationStatus;
+  verification_note?: string | null;
+}
+
+export interface FacilityBulkVerifyResult {
+  updated_count: number;
+  verification_status: FacilityVerificationStatus;
+  updated_ids: string[];
+}
+
+export interface AuditLogItem {
+  id: number;
+  occurred_at: string;
+  actor_user_id: string | null;
+  actor_name: string | null;
+  actor_email: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  request_id: string | null;
+  ip_address: string | null;
+  details: Record<string, unknown>;
+}
+
+export interface UserSummaryItem {
+  id: string;
+  email: string;
+  full_name: string;
+  is_active: boolean;
+  roles: string[];
+  last_login_at: string | null;
+  created_at: string;
+}
+
+export interface UserCreatePayload {
+  email: string;
+  full_name: string;
+  password: string;
+  roles: string[];
+}
+
+export interface UserUpdatePayload {
+  full_name?: string;
+  is_active?: boolean;
+  roles?: string[];
+  password?: string;
+}
+
+// ---------------------------------------------------------------------------
+// FR-17 Tier C: Engine-Agnostic 2D Hydrodynamic Scenarios (SFINCS / HEC-RAS 2D)
+// ---------------------------------------------------------------------------
+
+export type ScenarioEngineType = "sfincs" | "hec_ras_2d" | "anuga" | "other";
+
+export type ScenarioCategory =
+  | "historical_event"
+  | "design_return_period"
+  | "compound_flooding"
+  | "intervention_test"
+  | "exploratory_prototype";
+
+export type ScenarioCalibrationStatus =
+  | "uncalibrated"
+  | "partially_calibrated"
+  | "calibrated_validated";
+
+export type ScenarioHazardClass = "dry" | "low" | "moderate" | "high" | "extreme";
+
+export interface ScenarioFrameItem {
+  frame_index: number;
+  step_time: string;
+  offset_hours: number;
+  depth_asset_id: string;
+  depth_tile_url: string;
+  velocity_asset_id: string | null;
+  velocity_tile_url: string | null;
+  inundated_area_ha: number | null;
+  max_depth_m: number | null;
+}
+
+export interface ScenarioVillageImpact {
+  area_id: string;
+  village_code: string;
+  village_name: string;
+  district_name: string | null;
+  inundated_area_ha_gt_005m: number;
+  inundated_area_ha_gt_010m: number;
+  inundated_area_ha_gt_050m: number;
+  inundated_area_ha_gt_100m: number;
+  max_depth_m: number;
+  mean_wet_depth_m: number;
+  peak_velocity_ms: number | null;
+  peak_lon?: number | null;
+  peak_lat?: number | null;
+}
+
+export interface ScenarioSummaryStats {
+  wet_cell_count?: number;
+  max_depth_m?: number;
+  p95_depth_m?: number;
+  mean_wet_depth_m?: number;
+  inundated_area_ha_gt_005m?: number;
+  inundated_area_ha_gt_010m?: number;
+  inundated_area_ha_gt_050m?: number;
+  inundated_area_ha_gt_100m?: number;
+  peak_velocity_ms?: number | null;
+  [key: string]: unknown;
+}
+
+export interface ScenarioSummaryItem {
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+  engine_type: ScenarioEngineType;
+  engine_version: string;
+  scenario_category: ScenarioCategory;
+  calibration_status: ScenarioCalibrationStatus;
+  is_operational: boolean;
+  grid_resolution_m: number;
+  crs_epsg: number;
+  vertical_datum: string;
+  simulation_start: string;
+  simulation_end: string;
+  timestep_seconds: number;
+  frame_count: number;
+  summary_stats: ScenarioSummaryStats;
+  boundary_conditions: Record<string, unknown>;
+  validation_metrics: Record<string, unknown>;
+  assumptions: string;
+  limitations: string;
+  disclaimer: string;
+  max_depth_asset_id: string;
+  max_depth_tile_url: string;
+  max_velocity_asset_id: string | null;
+  max_velocity_tile_url: string | null;
+  bbox_wgs84: [number, number, number, number] | null;
+  prototype_source: boolean;
+  is_current: boolean;
+  created_at: string;
+}
+
+export interface ScenarioListData {
+  items: ScenarioSummaryItem[];
+  total: number;
+  terrain_tile_url: string | null;
+  terrain_source_note: string | null;
+}
+
+export interface ScenarioDetailData extends ScenarioSummaryItem {
+  frames: ScenarioFrameItem[];
+  village_impacts: ScenarioVillageImpact[];
+  terrain_tile_url: string | null;
+  terrain_source_note: string | null;
+}
+
+export interface ScenarioPointQueryData {
+  scenario_slug: string;
+  lon: number;
+  lat: number;
+  frame_index: number | null;
+  step_time: string | null;
+  is_wet: boolean;
+  depth_m: number | null;
+  velocity_ms: number | null;
+  depth_velocity_product: number | null;
+  hazard_class: ScenarioHazardClass;
+  hazard_label: string;
+  vertical_datum: string;
+  calibration_status: ScenarioCalibrationStatus;
+  is_operational: boolean;
+  disclaimer: string;
 }

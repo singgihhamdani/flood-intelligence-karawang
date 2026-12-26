@@ -35,9 +35,12 @@ apps/web/public/maplibre-gl-worker.mjs
 # Data & GIS staging (ADR-034: large rasters stay outside Git / in Docker volume)
 data/inbox/*
 !data/inbox/.gitkeep
+data/data/
 data/raw/
 data/interim/
 data/processed/
+sfincs_work/
+*.nc
 *.tif
 *.tiff
 *.gpkg
@@ -46,8 +49,25 @@ data/processed/
 *.dbf
 *.prj
 *.cpg
+*.sbn
+*.sbx
+*.qpj
+*.ovr
+*.tfw
+*.rar
+*.gdb/
+*.kmz
+*.mxd
 *.parquet
 *.geoparquet
+
+# Video & rendered demo media (keep repository lightweight)
+docs/demo/video/
+*.mp4
+*.webm
+*.mov
+*.avi
+*.mkv
 
 # Notebooks checkpoints
 .ipynb_checkpoints/

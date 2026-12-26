@@ -180,19 +180,26 @@ try {
 BEGIN;
 TRUNCATE TABLE
     public.inundation_hotspot_reviews,
-    public.inundation_hotspot_evidence,
-    public.flood_event_areas,
-    public.flood_events,
     public.audit_logs,
     public.user_sessions
 RESTART IDENTITY CASCADE;
 
-DELETE FROM public.map_layers WHERE slug = 'karawang-flood-events';
-DELETE FROM public.datasets WHERE slug = 'karawang-flood-events-reported';
+DELETE FROM public.inundation_hotspot_evidence he
+USING public.flood_events fe
+WHERE he.flood_event_id = fe.id
+  AND fe.import_asset_id IS NULL;
+
+DELETE FROM public.flood_event_areas fea
+USING public.flood_events fe
+WHERE fea.flood_event_id = fe.id
+  AND fe.import_asset_id IS NULL;
+
+DELETE FROM public.flood_events
+WHERE import_asset_id IS NULL;
 COMMIT;
 '@
         Invoke-ComposeStep `
-            -Title "Soft reset: truncate reviews, events, audit logs, and sessions" `
+            -Title "Soft reset: clear reviews, manual test events, audit logs, and sessions (preserving imported D-10 BPBD events)" `
             -ComposeArgs @("exec", "-T", "db", "psql", "-U", $pgUser, "-d", $pgDb, "-v", "ON_ERROR_STOP=1") `
             -StdinText $softSql
 
@@ -320,6 +327,21 @@ COMMIT;
             Invoke-ComposeStep `
                 -Title "Import $($item.Name)" `
                 -ComposeArgs (@("exec", "-T", "api", "python", "-m", "app.cli") + $item.Args)
+        }
+
+        $pemdaManifests = @(
+            @{ Name = "D-01 Pemda Admin Boundaries"; RelPath = "data\inbox\d01_pemda_boundaries\manifest.json"; Args = @("import-vector", "--target", "admin", "--manifest", "/data/inbox/d01_pemda_boundaries/manifest.json", "--force") },
+            @{ Name = "D-09/D-22 RBI & DPUPR Hydrology"; RelPath = "data\inbox\d09_pemda_hydrology\manifest.json"; Args = @("import-vector", "--target", "rivers", "--manifest", "/data/inbox/d09_pemda_hydrology/manifest.json", "--force") },
+            @{ Name = "D-18 Hybrid Pemda + OSM Facilities"; RelPath = "data\inbox\d18_pemda_facilities\manifest.json"; Args = @("import-vector", "--target", "facilities", "--manifest", "/data/inbox/d18_pemda_facilities/manifest.json", "--force") },
+            @{ Name = "D-14/D-15 RTRW 2025 Land Context"; RelPath = "data\inbox\d14_d15_rtrw_land_context\manifest.json"; Args = @("enrich-hotspots-land-context", "--manifest", "/data/inbox/d14_d15_rtrw_land_context/manifest.json", "--force") },
+            @{ Name = "D-10 BPBD Flood Events"; RelPath = "data\inbox\d10_bpbd_flood_events\manifest.json"; Args = @("import-events", "--manifest", "/data/inbox/d10_bpbd_flood_events/manifest.json", "--force") }
+        )
+        foreach ($item in $pemdaManifests) {
+            if (Test-Path (Join-Path $RepoRoot $item.RelPath)) {
+                Invoke-ComposeStep `
+                    -Title "Import $($item.Name)" `
+                    -ComposeArgs (@("exec", "-T", "-e", "OGR_ORGANIZE_POLYGONS=SKIP", "api", "python", "-m", "app.cli") + $item.Args)
+            }
         }
 
         Invoke-ComposeStep `

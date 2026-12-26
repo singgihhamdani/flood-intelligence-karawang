@@ -7,7 +7,7 @@
 | **Status Validasi** | `unvalidated` |
 | **Wilayah Pilot** | Kabupaten Karawang (cakupan hidrologis DAS Citarum + DAS lokal; cakupan deteksi batas Karawang + buffer 3 km) |
 | **CRS Metrik Analisis** | `EPSG:32748` (WGS 84 / UTM Zone 48S) |
-| **Rujukan Keputusan** | `ADR-014`, `ADR-025`, `ADR-028`, `ADR-030`, `ADR-033`, `ADR-035` |
+| **Rujukan Keputusan** | `ADR-014`, `ADR-023`, `ADR-025`, `ADR-028`, `ADR-030`, `ADR-033`, `ADR-035`, `ADR-037` |
 | **Implementasi** | `notebooks/02_dem_terrain.ipynb`, `services/api/app/geoprocessing/gee/pipelines.py`, `services/api/app/geoprocessing/raster/terrain.py`, `services/tiler/tiler/terrain.py` |
 
 ---
@@ -80,15 +80,15 @@ Dekode ulang oleh GPU MapLibre: $z = (R \times 256 + G + B / 256) - 32768$ (pres
 
 ## 4. Keterbatasan Penting (`unvalidated`)
 
-1. **Dataran banjir Karawang sangat datar:** Bagian utara dan tengah Karawang merupakan dataran aluvial pantai dengan elevasi 0–15 m dpl. Kesalahan vertikal GLO-30 (±2–4 m) dan artefak kanopi bangunan/vegetasi (DSM, bukan bare-earth DTM murni) membuat selisih ketinggian skala sentimeter hingga 1 meter tidak tertangkap.
-2. **Resolusi HAND ±90 m & sistem irigasi buatan:** MERIT Hydro memodelkan drainase alami global pada ~90 m dan **tidak** memodelkan tanggul, pintu air, pompa, maupun jaringan kanal irigasi teknis Citarum (Saluran Induk Tarum Barat/Utara/Timur) secara rinci.
-3. **Kelengkapan jaringan sungai OSM:** `distance_to_river_m` bergantung pada kelengkapan pemetaan `waterway` di OpenStreetMap; saluran drainase perkotaan/tersier yang belum terpetakan dapat menyebabkan nilai jarak tampak lebih besar daripada kenyataan di lapangan.
-4. **Lisensi MERIT Hydro:** Bersifat **non-komersial** (`CC-BY-NC 4.0`); apabila platform kelak digunakan secara komersial, HAND harus dihitung ulang dari DEMNAS / LiDAR resmi BIG atau sumber berlisensi terbuka penuh.
+1. **Dataran banjir Karawang sangat datar & DSM 30 m:** Bagian tengah–utara Karawang merupakan dataran aluvial landai (`0–15 m dpl`, lereng `< 0,1%`). Kesalahan vertikal GLO-30 (±2–4 m) dan artefak kanopi bangunan/vegetasi (DSM, bukan *bare-earth* DTM) lebih besar daripada beda elevasi mikro banjir (±0,3–1,5 m), sehingga *exaggeration* 3D pada DSM dapat menonjolkan artefak permukaan.
+2. **HAND tidak valid untuk skenario luasan TMA di daerah berkanal bertanggul (ADR-037):** Dataran Karawang dipotong oleh tanggul Sungai Citarum, **Saluran Induk irigasi bertanggul** (Tarum Barat, Tarum Utara, Tarum Timur), jalan tol Jakarta–Cikampek, dan rel kereta api. HAND (*bathtub static connectivity*, apalagi MERIT Hydro ±90 m) tidak memodelkan tanggul, pintu air (Bendung Curug & Walahar), maupun efek *impounding*. Oleh karena itu **HAND dibatasi hanya sebagai indikator konteks fisik E3** dan **tidak digunakan** sebagai skenario luasan elevasi muka air di FR-17 Tingkat B; simulasi luasan/kedalaman berbasis muka air hanya dilakukan lewat model hidrodinamika 2D pada FR-17 Tingkat C (**SFINCS / HEC-RAS 2D**).
+3. **Standar datum vertikal (`EGM2008`):** Seluruh DEM mengacu pada datum vertikal **EGM2008**. Setiap perbandingan dengan papan duga TMA (`D-11`) atau pasang surut (`D-25`) wajib menyertakan metadata datum asli dan offset konversi ke `EGM2008`.
+4. **Sunset Gate Lisensi `MERIT Hydro` (`CC-BY-NC 4.0`):** Bersifat **non-komersial** dan hanya diizinkan pada tahap prototype internal; **wajib diganti** dengan HAND internal berbasis **DEMNAS BIG (±8 m)** (atau DTM resmi) sebelum rilis produksi, serah terima operasional, atau kontrak komersial instansi.
 
 ---
 
 ## 5. Rencana Peningkatan ke `v1-validated`
 
-- Mengganti DEM GLO-30 dengan **DEMNAS** (±8 m) atau **DTM LiDAR** resmi BIG untuk kawasan permukiman dan koridor Citarum.
-- Mengganti jaringan sungai OSM dengan **RBI (BIG)** dan skema saluran irigasi/tanggul resmi **BBWS Citarum**.
-- Memvalidasi profil elevasi terhadap titik kontrol geodesi / elevasi tanggul dan memisahkan analisis kanal buatan dari drainase alami.
+- Mengganti DEM GLO-30 dan `MERIT Hydro (CC-BY-NC 4.0)` dengan **DEMNAS BIG (±8 m, datum EGM2008)** atau **DTM LiDAR** resmi serta perhitungan HAND internal yang bebas batasan non-komersial.
+- Menggunakan jaringan sungai/irigasi/drainase resmi (`D-09`/`D-22`, sebagian sudah terimpor dari BIG RBI 25K & RTRW 2025) beserta data elevasi tanggul (`D-21`) untuk memisahkan saluran irigasi bertanggul dari drainase alami.
+- Memvalidasi profil elevasi terhadap titik kontrol geodesi serta menyinkronkan datum vertikal pos TMA simpul Jatiluhur–Curug–Walahar–Cibeet–Tanjungpura (`D-11`).

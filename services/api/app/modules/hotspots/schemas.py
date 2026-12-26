@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 EvidenceClass = Literal["confirmed", "satellite_indicated", "reported", "topographic_potential"]
 LandContext = Literal["settlement", "cropland", "aquaculture", "mixed", "other"]
 ReviewStatus = Literal["unreviewed", "under_review", "confirmed", "rejected"]
+VillageEvidenceProfile = Literal["e1_and_e2", "e1_only", "e2_reported_only"]
 
 
 class HotspotExposureSummaryOut(BaseModel):
@@ -42,6 +43,7 @@ class HotspotEvidenceItemOut(BaseModel):
     flood_event_id: str | None = None
     event_title: str | None = None
     event_start: str | None = None
+    time_precision: str | None = None
     location_precision: str | None = None
     verification_status: str | None = None
     source_reference: str | None = None
@@ -130,6 +132,10 @@ class VillageRankingItemOut(BaseModel):
     hotspot_count: int
     confirmed_count: int
     hotspot_area_ha: float
+    verified_event_count: int = 0
+    precise_event_count: int = 0
+    latest_event_at: str | None = None
+    evidence_profile: VillageEvidenceProfile = "e1_only"
     exposed_buildings: int | None = None
     total_buildings_in_village: int | None = None
     exposed_building_area_m2: float | None = None

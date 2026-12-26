@@ -3,7 +3,7 @@
 | Item | Detail |
 |---|---|
 | Versi dokumen | 0.3 (revisi Karawang — **disetujui pemilik produk 16 Des 2026**; implementasi dimulai dari Phase 0) |
-| Sumber kebutuhan | PRD v1.1 = `PRD_Flood_Intelligence_Kota_Medan.md` v1.0 + [PRD_ADDENDUM_01_KARAWANG.md](PRD_ADDENDUM_01_KARAWANG.md) |
+| Sumber kebutuhan | [PRD_Flood_Intelligence_Kabupaten_Karawang.md](PRD_Flood_Intelligence_Kabupaten_Karawang.md) (PRD v1.1 mandiri) |
 | Dokumen terkait | [ARCHITECTURE.md](ARCHITECTURE.md) · [DATABASE_DESIGN.md](DATABASE_DESIGN.md) · [docs/DATA_REQUIREMENTS.md](docs/DATA_REQUIREMENTS.md) · [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md) · [docs/REGIONAL_ADAPTATION.md](docs/REGIONAL_ADAPTATION.md) |
 
 > **Catatan adaptasi wilayah:** rencana ini disusun untuk karakteristik Kabupaten Karawang (banjir luapan sungai di DAS Citarum yang dipengaruhi operasi waduk, dataran sawah beririgasi, tambak di pesisir utara). Karakteristik setiap kota/kabupaten berbeda; penerapan ke wilayah lain memerlukan penyesuaian konfigurasi, data, metode, dan validasi sesuai [REGIONAL_ADAPTATION.md](docs/REGIONAL_ADAPTATION.md).

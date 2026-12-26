@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 
+import { HistoricalReplayDock } from "@/features/map/historical-replay-dock";
 import { LayerManagerPanel } from "@/features/map/layer-manager-panel";
 import { MapLegendOverlay } from "@/features/map/map-legend-overlay";
 import { MapToolbar } from "@/features/map/map-toolbar";
@@ -35,6 +36,7 @@ export function MapExplorer() {
   const toggleLayer = useMapStore((s) => s.toggleLayer);
   const set3dMode = useMapStore((s) => s.set3dMode);
   const requestView = useMapStore((s) => s.requestView);
+  const setPendingFocusTarget = useMapStore((s) => s.setPendingFocusTarget);
 
   useEffect(() => {
     if (registry?.layers) {
@@ -42,7 +44,7 @@ export function MapExplorer() {
     }
   }, [registry, syncFromRegistry]);
 
-  // Honor deep-link parameters (?bbox=minLon,minLat,maxLon,maxLat&mode=3d&layers=slug1,slug2)
+  // Honor deep-link parameters (?bbox=...&mode=3d&layers=...&focusLayer=...&focusId=...)
   useEffect(() => {
     if (deepLinkAppliedRef.current || !registry?.layers || typeof window === "undefined") {
       return;
@@ -51,7 +53,9 @@ export function MapExplorer() {
     const bboxParam = params.get("bbox");
     const modeParam = params.get("mode");
     const layersParam = params.get("layers");
-    if (!bboxParam && !modeParam && !layersParam) {
+    const focusLayerParam = params.get("focusLayer");
+    const focusIdParam = params.get("focusId");
+    if (!bboxParam && !modeParam && !layersParam && !(focusLayerParam && focusIdParam)) {
       return;
     }
     deepLinkAppliedRef.current = true;
@@ -63,6 +67,14 @@ export function MapExplorer() {
         .filter(Boolean)) {
         toggleLayer(slug, true);
       }
+    }
+
+    if (focusLayerParam && focusIdParam) {
+      toggleLayer(focusLayerParam, true);
+      setPendingFocusTarget({
+        layerSlug: focusLayerParam,
+        featureId: focusIdParam,
+      });
     }
 
     const want3d = modeParam === "3d";
@@ -86,7 +98,7 @@ export function MapExplorer() {
         });
       }
     }
-  }, [registry, toggleLayer, set3dMode, requestView]);
+  }, [registry, toggleLayer, set3dMode, requestView, setPendingFocusTarget]);
 
   const groups = registry?.groups ?? [];
   const layers = registry?.layers ?? [];
@@ -119,6 +131,8 @@ export function MapExplorer() {
           )}
           <MapLegendOverlay layers={layers} region={region} />
         </div>
+
+        <HistoricalReplayDock />
       </div>
 
       {rightPanelOpen && <RightInspectorPanel layers={layers} />}

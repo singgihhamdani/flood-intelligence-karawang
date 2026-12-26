@@ -7,6 +7,16 @@ import { DataOriginBadge } from "@/components/feedback/data-origin-badge";
 import { DataStateBoundary } from "@/components/feedback/data-state-boundary";
 import { StatusBadge } from "@/components/feedback/status-badge";
 import { Button } from "@/components/ui/button";
+import { CRITICAL_FACILITIES_LAYER_SLUG } from "@/features/map/facility-filters";
+import {
+  FacilityCreatePanel,
+  FacilityInspectorCard,
+} from "@/features/map/facility-inspector-card";
+import {
+  FLOOD_EVENTS_LAYER_SLUG,
+  FloodEventCreatePanel,
+  FloodEventInspectorCard,
+} from "@/features/map/flood-event-inspector-card";
 import {
   OPEN_BUILDINGS_DEFAULT_HEIGHT_M,
   OPEN_BUILDINGS_LAYER_SLUG,
@@ -22,19 +32,26 @@ interface RightInspectorPanelProps {
 export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
   const selectedLayerSlug = useMapStore((s) => s.selectedLayerSlug);
   const inspectedFeature = useMapStore((s) => s.inspectedFeature);
+  const mapInteractionMode = useMapStore((s) => s.mapInteractionMode);
   const activeTab = useMapStore((s) => s.rightPanelTab);
   const setInspectedFeature = useMapStore((s) => s.setInspectedFeature);
   const setRightPanelOpen = useMapStore((s) => s.setRightPanelOpen);
   const setActiveTab = useMapStore((s) => s.setRightPanelTab);
 
   const selectedLayer = layers.find((l) => l.slug === selectedLayerSlug) ?? layers[0] ?? null;
+  const facilitiesLayerName =
+    layers.find((l) => l.slug === CRITICAL_FACILITIES_LAYER_SLUG)?.name ??
+    "Fasilitas Penting (Sekolah, RS, Puskesmas, Kantor)";
+  const floodEventsLayerName =
+    layers.find((l) => l.slug === FLOOD_EVENTS_LAYER_SLUG)?.name ??
+    "Kejadian Banjir Historis (BPBD & Manual)";
 
   return (
     <aside
       aria-label="Panel Metadata Layer dan Inspector Fitur"
-      className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-background"
+      className="flex h-full w-80 shrink-0 flex-col border-l border-border/70 bg-background"
     >
-      <div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-2.5">
+      <div className="flex h-11 shrink-0 items-center justify-between border-b border-border/60 px-2.5">
         <div className="flex items-center gap-1" role="tablist">
           <button
             type="button"
@@ -63,9 +80,11 @@ export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
           >
             <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
             Inspector
-            {inspectedFeature && (
+            {inspectedFeature ||
+            mapInteractionMode.kind === "create_facility" ||
+            mapInteractionMode.kind === "create_flood_event" ? (
               <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
-            )}
+            ) : null}
           </button>
         </div>
 
@@ -91,7 +110,9 @@ export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
                   {selectedLayer.name}
                 </h2>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <StatusBadge status={selectedLayer.status} domain="dataset" />
+                  {selectedLayer.status !== "available" && (
+                    <StatusBadge status={selectedLayer.status} domain="dataset" />
+                  )}
                   <DataOriginBadge
                     origin={selectedLayer.data_origin}
                     prototypeSource={selectedLayer.prototype_source}
@@ -201,6 +222,10 @@ export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
               description="Klik salah satu layer pada panel kiri untuk melihat metadata dan legenda."
             />
           )
+        ) : mapInteractionMode.kind === "create_facility" ? (
+          <FacilityCreatePanel layerName={facilitiesLayerName} />
+        ) : mapInteractionMode.kind === "create_flood_event" ? (
+          <FloodEventCreatePanel layerName={floodEventsLayerName} />
         ) : inspectedFeature ? (
           <div className="space-y-3 text-xs">
             <div className="flex items-start justify-between gap-2">
@@ -282,14 +307,48 @@ export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
               </div>
             )}
 
-            <dl className="divide-y divide-border/70 text-[11px]">
-              {Object.entries(inspectedFeature.properties).map(([key, val]) => (
-                <div key={key} className="flex justify-between gap-3 py-1.5">
-                  <dt className="font-medium text-muted-foreground">{key}</dt>
-                  <dd className="text-right text-foreground tabular-nums">{String(val ?? "—")}</dd>
-                </div>
-              ))}
-            </dl>
+            {inspectedFeature.layerSlug === CRITICAL_FACILITIES_LAYER_SLUG && (
+              <FacilityInspectorCard
+                key={String(inspectedFeature.properties.id ?? "facility")}
+                feature={inspectedFeature}
+              />
+            )}
+
+            {inspectedFeature.layerSlug === FLOOD_EVENTS_LAYER_SLUG && (
+              <FloodEventInspectorCard
+                key={String(inspectedFeature.properties.id ?? "flood-event")}
+                feature={inspectedFeature}
+              />
+            )}
+
+            {inspectedFeature.layerSlug === CRITICAL_FACILITIES_LAYER_SLUG ? (
+              <details className="group rounded-md border border-border/60 px-2.5 py-1.5 text-[11px]">
+                <summary className="cursor-pointer select-none font-medium text-muted-foreground hover:text-foreground">
+                  Atribut teknis mentah
+                </summary>
+                <dl className="mt-2 divide-y divide-border/60">
+                  {Object.entries(inspectedFeature.properties).map(([key, val]) => (
+                    <div key={key} className="flex justify-between gap-3 py-1">
+                      <dt className="font-medium text-muted-foreground">{key}</dt>
+                      <dd className="break-all text-right font-mono text-[10px] text-foreground tabular-nums">
+                        {String(val ?? "—")}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
+            ) : (
+              <dl className="divide-y divide-border/70 text-[11px]">
+                {Object.entries(inspectedFeature.properties).map(([key, val]) => (
+                  <div key={key} className="flex justify-between gap-3 py-1.5">
+                    <dt className="font-medium text-muted-foreground">{key}</dt>
+                    <dd className="text-right text-foreground tabular-nums">
+                      {String(val ?? "—")}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </div>
         ) : (
           <DataStateBoundary

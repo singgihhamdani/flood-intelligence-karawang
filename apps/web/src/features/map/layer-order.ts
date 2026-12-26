@@ -49,9 +49,16 @@ export function getMapLibreLayerIds(layer: MapLayer): string[] {
   }
   const ids = [`fip-fill-${layer.slug}`];
   if (typeof layer.source_config.village_endpoint === "string") {
+    ids.push(`fip-fill-${layer.slug}-villages`);
     ids.push(`fip-line-${layer.slug}-villages`);
   }
   ids.push(`fip-line-${layer.slug}`);
+  if (
+    typeof layer.source_config.regency_endpoint === "string" ||
+    layer.slug === "karawang-admin-boundaries"
+  ) {
+    ids.push(`fip-line-${layer.slug}-regency`);
+  }
   return ids;
 }
 

@@ -27,8 +27,80 @@ from app.modules.catalog.importer import (
     _upsert_map_layer,
 )
 from app.modules.catalog.models import AnalysisRun, AnalysisRunInput, DataAsset, Dataset
+from app.modules.hotspots.classifier import (
+    build_hotspot_explanation,
+    classify_land_context,
+    derive_hotspot_flags,
+)
+from app.modules.hotspots.models import InundationHotspot
 from app.modules.jobs.service import complete_job, fail_job, log_job_step, start_job
 from app.storage.base import StorageBackend
+
+
+def sync_exposure_inputs_admin_areas(db: Session, region_id: UUID) -> tuple[int, int]:
+    """Re-align buildings and population_grids admin_area_id to current D-01 villages."""
+    bldg_res = db.execute(
+        text(
+            """
+            UPDATE public.buildings b
+            SET admin_area_id = matched.area_id
+            FROM (
+                SELECT
+                    b0.id AS bldg_id,
+                    v.id AS area_id
+                FROM public.buildings b0
+                LEFT JOIN LATERAL (
+                    SELECT aa.id
+                    FROM public.administrative_areas aa
+                    WHERE aa.region_id = :rid
+                      AND aa.level = 'village'
+                      AND aa.is_current = true
+                      AND ST_Intersects(aa.geom, ST_PointOnSurface(b0.geom))
+                    ORDER BY ST_Covers(aa.geom, ST_PointOnSurface(b0.geom)) DESC, aa.code ASC
+                    LIMIT 1
+                ) v ON true
+                WHERE b0.region_id = :rid
+                  AND b0.admin_area_id IS DISTINCT FROM v.id
+            ) matched
+            WHERE b.id = matched.bldg_id
+            """
+        ),
+        {"rid": str(region_id)},
+    )
+    pop_res = db.execute(
+        text(
+            """
+            UPDATE public.population_grids p
+            SET admin_area_id = matched.area_id
+            FROM (
+                SELECT
+                    p0.id AS pop_id,
+                    v.id AS area_id
+                FROM public.population_grids p0
+                LEFT JOIN LATERAL (
+                    SELECT aa.id
+                    FROM public.administrative_areas aa
+                    WHERE aa.region_id = :rid
+                      AND aa.level = 'village'
+                      AND aa.is_current = true
+                      AND ST_Intersects(aa.geom, ST_PointOnSurface(p0.geom))
+                    ORDER BY ST_Covers(aa.geom, ST_PointOnSurface(p0.geom)) DESC, aa.code ASC
+                    LIMIT 1
+                ) v ON true
+                WHERE p0.region_id = :rid
+                  AND p0.admin_area_id IS DISTINCT FROM v.id
+            ) matched
+            WHERE p.id = matched.pop_id
+            """
+        ),
+        {"rid": str(region_id)},
+    )
+    db.flush()
+    return (
+        int(getattr(bldg_res, "rowcount", 0) or 0),
+        int(getattr(pop_res, "rowcount", 0) or 0),
+    )
+
 
 _BUILDING_BATCH_SIZE = 5000
 _POP_BATCH_SIZE = 10000
@@ -592,18 +664,26 @@ def compute_hotspot_and_village_exposure(
     db.add(run)
     db.flush()
 
-    # Attach current input assets for full lineage.
+    # Re-align buildings & population grids to current village boundaries (handles D-01 upgrades).
+    sync_exposure_inputs_admin_areas(db, region.id)
+
+    # Attach current input assets for full lineage (both prototype & official active datasets).
     input_assets = (
         db.execute(
             select(DataAsset)
             .join(Dataset, Dataset.id == DataAsset.dataset_id)
             .where(
                 DataAsset.is_current.is_(True),
+                Dataset.status.in_(["available", "stale"]),
                 Dataset.slug.in_(
                     [
                         "karawang-inundation-hotspot-candidates",
                         "karawang-exposure-inputs",
+                        "karawang-critical-facilities-hybrid",
                         "karawang-critical-facilities-osm",
+                        "karawang-admin-boundaries-pemda",
+                        "karawang-rtrw2025-land-context",
+                        "karawang-flood-events-bpbd",
                     ]
                 ),
             )
@@ -781,6 +861,70 @@ def compute_hotspot_and_village_exposure(
         ).scalar_one()
     )
 
+    # 2b. Re-evaluate land_context with exposed_buildings_count (>= 10 buildings rescues rural
+    #     floodplain mega-polygons from pure cropland/aquaculture into 'mixed').
+    current_hs = (
+        db.execute(
+            select(InundationHotspot).where(
+                InundationHotspot.region_id == region.id,
+                InundationHotspot.is_current.is_(True),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for hs in current_hs:
+        exp_sum = hs.exposure_summary or {}
+        bldg_cnt = int(exp_sum.get("buildings_count") or 0)
+        lf = dict(hs.land_fractions or {})
+        fs = float(lf.get("frac_settlement") or 0.0)
+        fc = max(float(lf.get("frac_cropland") or 0.0), float(lf.get("rtrw_kp2b_cropland") or 0.0))
+        fa = max(float(lf.get("frac_aquaculture") or 0.0), float(lf.get("rtrw_aquaculture") or 0.0))
+        fo = float(lf.get("frac_other") or 0.0)
+
+        new_ctx = classify_land_context(
+            frac_settlement=fs,
+            frac_cropland=fc,
+            frac_aquaculture=fa,
+            frac_other=fo,
+            exposed_buildings_count=bldg_cnt,
+        )
+        if new_ctx != hs.land_context:
+            phys = hs.physical_indicators or {}
+            hm = float(phys["hand_mean_m"]) if phys.get("hand_mean_m") is not None else None
+            sm = float(phys["slope_mean_deg"]) if phys.get("slope_mean_deg") is not None else None
+            dr = (
+                float(phys["distance_to_river_min_m"])
+                if phys.get("distance_to_river_min_m") is not None
+                else None
+            )
+            new_flags = derive_hotspot_flags(
+                observation_count=hs.observation_count,
+                land_context=new_ctx,
+                frac_settlement=fs,
+                frac_cropland=fc,
+                frac_aquaculture=fa,
+                hand_mean_m=hm,
+                distance_to_river_min_m=dr,
+                slope_mean_deg=sm,
+            )
+            hs.land_context = new_ctx
+            hs.flags = new_flags
+            hs.explanation = build_hotspot_explanation(
+                evidence_class=hs.evidence_class,
+                land_context=new_ctx,
+                observation_count=hs.observation_count,
+                detection_count=hs.detection_count,
+                frequency_ratio=hs.frequency_ratio,
+                reported_event_count=hs.reported_event_count,
+                hand_mean_m=hm,
+                slope_mean_deg=sm,
+                distance_to_river_min_m=dr,
+                flags=new_flags,
+                review_status=hs.review_status,
+            )
+    db.flush()
+
     # 3. Record exposed critical_facilities in exposure_features for detailed hotspot lists.
     db.execute(
         text(
@@ -929,7 +1073,10 @@ def compute_hotspot_and_village_exposure(
     scope_totals: dict[str, tuple[int, float, int]] = {}
     for land_scope in ("settlement_and_mixed", "all_active"):
         land_filter = (
-            "AND h.land_context != 'cropland'" if land_scope == "settlement_and_mixed" else ""
+            "AND (h.land_context NOT IN ('cropland', 'aquaculture') "
+            "OR h.evidence_class = 'confirmed')"
+            if land_scope == "settlement_and_mixed"
+            else ""
         )
 
         db.execute(text("DROP TABLE IF EXISTS _tmp_vh_sub"))

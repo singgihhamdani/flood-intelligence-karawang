@@ -17,12 +17,14 @@ from geoalchemy2.elements import WKTElement
 from pyproj import Transformer
 from rasterio.features import geometry_mask
 from rasterio.windows import from_bounds
+from shapely import wkb
 from shapely.geometry import MultiPolygon, Polygon, shape
 from shapely.ops import transform as shapely_transform
 from shapely.validation import make_valid
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from app.core.database import utc_now
 from app.geoprocessing.vector.ingest import ImportValidationError, verify_import_manifest
 from app.modules.audit.service import record_audit_log
 from app.modules.catalog.importer import (
@@ -141,6 +143,7 @@ def _open_local_n2_rasters(
 ) -> dict[str, tuple[UUID, rasterio.DatasetReader]]:
     """Open live N2 terrain/E3 COGs from storage if available in the catalog."""
     desired_keys = {
+        "dem_fabdem_detection_30m_32748": "dem",
         "dem_glo30_detection_30m_32748": "dem",
         "hand_merit_detection_90m_32748": "hand",
         "slope_deg_detection_30m_32748": "slope",
@@ -161,14 +164,21 @@ def _open_local_n2_rasters(
         .scalars()
         .all()
     )
+    # Prefer FABDEM bare-earth DTM over GLO-30 when both exist as current assets.
+    assets_sorted = sorted(
+        assets,
+        key=lambda a: 0 if a.asset_key == "dem_fabdem_detection_30m_32748" else 1,
+    )
     opened: dict[str, tuple[UUID, rasterio.DatasetReader]] = {}
-    for asset in assets:
+    for asset in assets_sorted:
         if not asset.storage_uri:
+            continue
+        short_name = desired_keys[asset.asset_key]
+        if short_name in opened:
             continue
         try:
             local_path = storage.resolve_local_path(asset.storage_uri)
             if local_path.is_file():
-                short_name = desired_keys[asset.asset_key]
                 opened[short_name] = (asset.id, rasterio.open(local_path))
         except Exception:
             continue
@@ -758,6 +768,251 @@ def import_inundation_hotspots(
             within_region_count=within_region_count,
             settlement_or_mixed_count=non_crop_count,
             layers_updated=[layer.slug],
+        )
+    except Exception as exc:
+        code = exc.error_code if isinstance(exc, ImportValidationError) else type(exc).__name__
+        fail_job(db, job, error_code=code, error_message=str(exc))
+        raise
+    finally:
+        for _, reader in n2_rasters.values():
+            with contextlib.suppress(Exception):
+                reader.close()
+
+
+@dataclass(frozen=True)
+class HotspotE3EnrichmentResult:
+    """Summary of non-destructive E3 physical indicator re-enrichment on active hotspots."""
+
+    job_id: UUID
+    region_code: str
+    hotspots_updated: int
+    n2_rasters_used: list[str]
+    dem_source: str
+    mean_dem_before_m: float | None
+    mean_dem_after_m: float | None
+    mean_slope_before_deg: float | None
+    mean_slope_after_deg: float | None
+    median_dist_river_before_m: float | None
+    median_dist_river_after_m: float | None
+
+
+def re_enrich_hotspots_physical_e3(
+    db: Session,
+    storage: StorageBackend,
+    *,
+    region_code: str = "karawang",
+    requested_by: UUID | None = None,
+    force: bool = False,
+) -> HotspotE3EnrichmentResult:
+    """Recompute E3 physical indicators on active hotspots from current N2 COGs (non-destructive).
+
+    Preserves `review_status`, `evidence_class`, `land_context`, `land_fractions`,
+    `exposure_summary`, `flags`, E2 evidence links, and all analyst reviews.
+    """
+    region = _get_region(db, region_code)
+    n2_rasters = _open_local_n2_rasters(db, storage)
+    if not n2_rasters:
+        raise ImportValidationError(
+            "missing-n2-rasters",
+            "Tidak ditemukan raster N2 aktif (DEM/slope/HAND/dist_river) di katalog.",
+        )
+
+    asset_ids_map = {k: str(v[0]) for k, v in n2_rasters.items()}
+    dem_asset = (
+        db.execute(select(DataAsset).where(DataAsset.id == n2_rasters["dem"][0]))
+        .scalar_one_or_none()
+        if "dem" in n2_rasters
+        else None
+    )
+    dem_source = (
+        "FABDEM 30 m Bare-Earth DTM"
+        if dem_asset is not None and "fabdem" in dem_asset.asset_key.lower()
+        else "Copernicus GLO-30"
+    )
+
+    job = start_job(
+        db,
+        job_type="quality_check",
+        parameters={
+            "operation": "hotspot_e3_enrichment",
+            "region_code": region_code,
+            "n2_assets": asset_ids_map,
+        },
+        requested_by=requested_by,
+        force=force,
+    )
+
+    try:
+        rows: list[Any] = list(
+            db.execute(
+                select(InundationHotspot, func.ST_AsBinary(InundationHotspot.geom))
+                .where(
+                    InundationHotspot.region_id == region.id,
+                    InundationHotspot.is_current.is_(True),
+                )
+            ).all()
+        )
+        if not rows:
+            raise ImportValidationError(
+                "no-active-hotspots",
+                f"Tidak ada hotspot aktif untuk wilayah '{region_code}'.",
+            )
+
+        log_job_step(
+            db,
+            job_id=job.id,
+            step="sample_n2_rasters",
+            message=(
+                f"Menghitung ulang indikator fisik E3 pada {len(rows)} hotspot dari {dem_source}."
+            ),
+            progress=20.0,
+        )
+
+        to_metric = Transformer.from_crs(
+            "EPSG:4326", f"EPSG:{region.metric_epsg}", always_xy=True
+        ).transform
+
+        dem_before: list[float] = []
+        dem_after: list[float] = []
+        slope_before: list[float] = []
+        slope_after: list[float] = []
+        dist_before: list[float] = []
+        dist_after: list[float] = []
+
+        now_iso = utc_now().isoformat()
+        updated_count = 0
+
+        for hs, geom_wkb in rows:
+            old_phys = dict(hs.physical_indicators or {})
+            if isinstance(old_phys.get("dem_mean_m"), (int, float)):
+                dem_before.append(float(old_phys["dem_mean_m"]))
+            if isinstance(old_phys.get("slope_mean_deg"), (int, float)):
+                slope_before.append(float(old_phys["slope_mean_deg"]))
+            if isinstance(old_phys.get("distance_to_river_min_m"), (int, float)):
+                dist_before.append(float(old_phys["distance_to_river_min_m"]))
+
+            geom_wgs = wkb.loads(bytes(geom_wkb))
+            geom_metric = shapely_transform(to_metric, geom_wgs)
+
+            hand_mean = (
+                _sample_raster_zonal(n2_rasters["hand"][1], geom_metric, stat="mean")
+                if "hand" in n2_rasters
+                else _safe_float(old_phys.get("hand_mean_m"))
+            )
+            dem_mean = (
+                _sample_raster_zonal(n2_rasters["dem"][1], geom_metric, stat="mean")
+                if "dem" in n2_rasters
+                else _safe_float(old_phys.get("dem_mean_m"))
+            )
+            slope_mean = (
+                _sample_raster_zonal(n2_rasters["slope"][1], geom_metric, stat="mean")
+                if "slope" in n2_rasters
+                else _safe_float(old_phys.get("slope_mean_deg"))
+            )
+            local_rel_mean = (
+                _sample_raster_zonal(n2_rasters["local_rel_elev"][1], geom_metric, stat="mean")
+                if "local_rel_elev" in n2_rasters
+                else _safe_float(old_phys.get("local_rel_elev_mean_m"))
+            )
+            dist_river_min = (
+                _sample_raster_zonal(n2_rasters["dist_river"][1], geom_metric, stat="min")
+                if "dist_river" in n2_rasters
+                else _safe_float(old_phys.get("distance_to_river_min_m"))
+            )
+
+            if dem_mean is not None:
+                dem_after.append(dem_mean)
+            if slope_mean is not None:
+                slope_after.append(slope_mean)
+            if dist_river_min is not None:
+                dist_after.append(dist_river_min)
+
+            has_e3 = has_physical_e3_support(
+                hand_mean_m=hand_mean,
+                slope_mean_deg=slope_mean,
+                local_rel_elev_mean_m=local_rel_mean,
+                distance_to_river_min_m=dist_river_min,
+            )
+
+            new_phys = {
+                **old_phys,
+                "hand_mean_m": hand_mean,
+                "dem_mean_m": dem_mean,
+                "slope_mean_deg": slope_mean,
+                "local_rel_elev_mean_m": local_rel_mean,
+                "distance_to_river_min_m": dist_river_min,
+                "e3_supported": has_e3,
+                "dem_source": dem_source,
+                "e3_enriched_at": now_iso,
+            }
+            hs.physical_indicators = new_phys
+            hs.explanation = build_hotspot_explanation(
+                evidence_class=hs.evidence_class,
+                land_context=hs.land_context,
+                observation_count=hs.observation_count,
+                detection_count=hs.detection_count,
+                frequency_ratio=hs.frequency_ratio,
+                reported_event_count=hs.reported_event_count,
+                hand_mean_m=hand_mean,
+                slope_mean_deg=slope_mean,
+                distance_to_river_min_m=dist_river_min,
+                flags=list(hs.flags or []),
+                review_status=hs.review_status,
+            )
+            hs.updated_at = utc_now()
+            updated_count += 1
+
+        db.flush()
+        db.execute(text("ANALYZE public.inundation_hotspots"))
+
+        def _mean_or_none(vals: list[float]) -> float | None:
+            return round(float(np.mean(vals)), 3) if vals else None
+
+        def _median_or_none(vals: list[float]) -> float | None:
+            return round(float(np.median(vals)), 3) if vals else None
+
+        mean_dem_before = _mean_or_none(dem_before)
+        mean_dem_after = _mean_or_none(dem_after)
+        mean_slope_before = _mean_or_none(slope_before)
+        mean_slope_after = _mean_or_none(slope_after)
+        median_dist_before = _median_or_none(dist_before)
+        median_dist_after = _median_or_none(dist_after)
+
+        summary: dict[str, Any] = {
+            "region_code": region_code,
+            "hotspots_updated": updated_count,
+            "n2_rasters_used": sorted(n2_rasters.keys()),
+            "dem_source": dem_source,
+            "mean_dem_before_m": mean_dem_before,
+            "mean_dem_after_m": mean_dem_after,
+            "mean_slope_before_deg": mean_slope_before,
+            "mean_slope_after_deg": mean_slope_after,
+            "median_dist_river_before_m": median_dist_before,
+            "median_dist_river_after_m": median_dist_after,
+        }
+
+        record_audit_log(
+            db,
+            action="hotspots.e3_re_enriched",
+            entity_type="region",
+            entity_id=str(region.id),
+            actor_user_id=requested_by,
+            details=summary,
+        )
+
+        complete_job(db, job, result_summary=summary)
+        return HotspotE3EnrichmentResult(
+            job_id=job.id,
+            region_code=region_code,
+            hotspots_updated=updated_count,
+            n2_rasters_used=sorted(n2_rasters.keys()),
+            dem_source=dem_source,
+            mean_dem_before_m=mean_dem_before,
+            mean_dem_after_m=mean_dem_after,
+            mean_slope_before_deg=mean_slope_before,
+            mean_slope_after_deg=mean_slope_after,
+            median_dist_river_before_m=median_dist_before,
+            median_dist_river_after_m=median_dist_after,
         )
     except Exception as exc:
         code = exc.error_code if isinstance(exc, ImportValidationError) else type(exc).__name__

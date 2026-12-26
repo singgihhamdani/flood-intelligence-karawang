@@ -1,5 +1,15 @@
 import { create } from "zustand";
 
+import {
+  ALL_FACILITY_CATEGORIES_ENABLED,
+  CRITICAL_FACILITIES_LAYER_SLUG,
+  DEFAULT_FACILITY_CATEGORIES,
+  type FacilityCategoryId,
+} from "@/features/map/facility-filters";
+import {
+  FLOOD_EVENTS_LAYER_SLUG,
+  type ReplayFilterMode,
+} from "@/features/map/replay-filters";
 import type { MapLayer } from "@/lib/api/types";
 
 export type BasemapId = "openfreemap-positron" | "openfreemap-bright" | "osm-raster";
@@ -11,6 +21,11 @@ export interface InspectedFeature {
   layerName: string;
   properties: Record<string, unknown>;
   lngLat?: [number, number];
+  geometry?: {
+    type: string;
+    coordinates?: unknown;
+    geometries?: unknown;
+  } | null;
 }
 
 export interface MapViewCommand {
@@ -21,6 +36,18 @@ export interface MapViewCommand {
   pitch?: number;
   bearing?: number;
   label?: string;
+}
+
+export type MapInteractionMode =
+  | { kind: "inspect" }
+  | { kind: "create_facility"; pickedLngLat: [number, number] | null }
+  | { kind: "move_facility"; facilityId: string; pickedLngLat: [number, number] }
+  | { kind: "create_flood_event"; pickedLngLat: [number, number] | null }
+  | { kind: "move_flood_event"; eventId: string; pickedLngLat: [number, number] };
+
+export interface PendingFocusTarget {
+  layerSlug: string;
+  featureId: string;
 }
 
 export interface MapStoreState {
@@ -42,11 +69,24 @@ export interface MapStoreState {
   rightPanelOpen: boolean;
   rightPanelTab: "metadata" | "inspector";
   viewCommand: MapViewCommand | null;
+  facilityCategories: Record<FacilityCategoryId, boolean>;
+  facilityWithinRegionOnly: boolean;
+  layerDataRevisions: Record<string, number>;
+  mapInteractionMode: MapInteractionMode;
+  pendingFocusTarget: PendingFocusTarget | null;
+  replayActive: boolean;
+  replayMonth: string | null;
+  replayMode: ReplayFilterMode;
+  replayPlaying: boolean;
+  replaySpeedMs: number;
 
   setBasemap: (basemapId: BasemapId) => void;
   syncFromRegistry: (layers: MapLayer[]) => void;
   toggleLayer: (slug: string, visible?: boolean) => void;
   setLayerOpacity: (slug: string, opacity: number) => void;
+  toggleFacilityCategory: (category: FacilityCategoryId, enabled?: boolean) => void;
+  setAllFacilityCategories: (enabled: boolean) => void;
+  setFacilityWithinRegionOnly: (withinOnly: boolean) => void;
   selectLayer: (slug: string | null) => void;
   setInspectedFeature: (feature: InspectedFeature | null) => void;
   set3dMode: (enabled: boolean, opts?: { fromUser?: boolean }) => void;
@@ -64,6 +104,20 @@ export interface MapStoreState {
   setRightPanelOpen: (open: boolean) => void;
   setRightPanelTab: (tab: "metadata" | "inspector") => void;
   requestView: (command: Omit<MapViewCommand, "id">, preset?: CameraPresetId) => void;
+  bumpLayerRevision: (slug: string) => void;
+  startCreateFacility: () => void;
+  startMoveFacility: (facilityId: string, initialLngLat: [number, number]) => void;
+  startCreateFloodEvent: () => void;
+  startMoveFloodEvent: (eventId: string, initialLngLat: [number, number]) => void;
+  setPickedLngLat: (lngLat: [number, number]) => void;
+  setPendingFocusTarget: (target: PendingFocusTarget | null) => void;
+  openReplay: (initialMonth?: string | null) => void;
+  closeReplay: () => void;
+  setReplayMonth: (month: string | null) => void;
+  setReplayMode: (mode: ReplayFilterMode) => void;
+  setReplayPlaying: (playing: boolean) => void;
+  setReplaySpeedMs: (ms: number) => void;
+  cancelMapInteraction: () => void;
   resetState: () => void;
 }
 
@@ -88,6 +142,16 @@ const INITIAL_DATA_STATE = {
   rightPanelOpen: false,
   rightPanelTab: "metadata" as "metadata" | "inspector",
   viewCommand: null as MapViewCommand | null,
+  facilityCategories: { ...DEFAULT_FACILITY_CATEGORIES },
+  facilityWithinRegionOnly: true,
+  layerDataRevisions: {} as Record<string, number>,
+  mapInteractionMode: { kind: "inspect" } as MapInteractionMode,
+  pendingFocusTarget: null as PendingFocusTarget | null,
+  replayActive: false,
+  replayMonth: null as string | null,
+  replayMode: "single" as ReplayFilterMode,
+  replayPlaying: false,
+  replaySpeedMs: 1600,
 };
 
 export const useMapStore = create<MapStoreState>((set) => ({
@@ -132,6 +196,23 @@ export const useMapStore = create<MapStoreState>((set) => ({
       },
     })),
 
+  toggleFacilityCategory: (category, enabled) =>
+    set((state) => ({
+      facilityCategories: {
+        ...state.facilityCategories,
+        [category]: enabled ?? !state.facilityCategories[category],
+      },
+    })),
+
+  setAllFacilityCategories: (enabled) =>
+    set({
+      facilityCategories: enabled
+        ? { ...ALL_FACILITY_CATEGORIES_ENABLED }
+        : { ...DEFAULT_FACILITY_CATEGORIES },
+    }),
+
+  setFacilityWithinRegionOnly: (withinOnly) => set({ facilityWithinRegionOnly: withinOnly }),
+
   selectLayer: (slug) =>
     set((state) => ({
       selectedLayerSlug: slug,
@@ -144,6 +225,7 @@ export const useMapStore = create<MapStoreState>((set) => ({
       inspectedFeature: feature,
       rightPanelOpen: feature !== null ? true : state.rightPanelOpen,
       rightPanelTab: feature !== null ? "inspector" : state.rightPanelTab,
+      mapInteractionMode: feature !== null ? { kind: "inspect" } : state.mapInteractionMode,
     })),
 
   set3dMode: (enabled, opts) =>
@@ -242,5 +324,114 @@ export const useMapStore = create<MapStoreState>((set) => ({
       viewCommand: { ...command, id: nextCommandId++ },
     })),
 
-  resetState: () => set({ ...INITIAL_DATA_STATE }),
+  bumpLayerRevision: (slug) =>
+    set((state) => ({
+      layerDataRevisions: {
+        ...state.layerDataRevisions,
+        [slug]: (state.layerDataRevisions[slug] ?? 0) + 1,
+      },
+    })),
+
+  startCreateFacility: () =>
+    set((state) => ({
+      visibleLayers: {
+        ...state.visibleLayers,
+        [CRITICAL_FACILITIES_LAYER_SLUG]: true,
+      },
+      inspectedFeature: null,
+      rightPanelOpen: true,
+      rightPanelTab: "inspector",
+      mapInteractionMode: { kind: "create_facility", pickedLngLat: null },
+    })),
+
+  startMoveFacility: (facilityId, initialLngLat) =>
+    set({
+      mapInteractionMode: { kind: "move_facility", facilityId, pickedLngLat: initialLngLat },
+    }),
+
+  startCreateFloodEvent: () =>
+    set((state) => ({
+      visibleLayers: {
+        ...state.visibleLayers,
+        "karawang-flood-events": true,
+      },
+      inspectedFeature: null,
+      rightPanelOpen: true,
+      rightPanelTab: "inspector",
+      mapInteractionMode: { kind: "create_flood_event", pickedLngLat: null },
+    })),
+
+  startMoveFloodEvent: (eventId, initialLngLat) =>
+    set({
+      mapInteractionMode: { kind: "move_flood_event", eventId, pickedLngLat: initialLngLat },
+    }),
+
+  setPickedLngLat: (lngLat) =>
+    set((state) => {
+      if (state.mapInteractionMode.kind === "create_facility") {
+        return {
+          mapInteractionMode: { kind: "create_facility", pickedLngLat: lngLat },
+        };
+      }
+      if (state.mapInteractionMode.kind === "move_facility") {
+        return {
+          mapInteractionMode: {
+            ...state.mapInteractionMode,
+            pickedLngLat: lngLat,
+          },
+        };
+      }
+      if (state.mapInteractionMode.kind === "create_flood_event") {
+        return {
+          mapInteractionMode: { kind: "create_flood_event", pickedLngLat: lngLat },
+        };
+      }
+      if (state.mapInteractionMode.kind === "move_flood_event") {
+        return {
+          mapInteractionMode: {
+            ...state.mapInteractionMode,
+            pickedLngLat: lngLat,
+          },
+        };
+      }
+      return {};
+    }),
+
+  setPendingFocusTarget: (target) => set({ pendingFocusTarget: target }),
+
+  openReplay: (initialMonth) =>
+    set((state) => ({
+      replayActive: true,
+      replayPlaying: false,
+      replayMonth: initialMonth !== undefined ? initialMonth : state.replayMonth,
+      visibleLayers: {
+        ...state.visibleLayers,
+        [FLOOD_EVENTS_LAYER_SLUG]: true,
+      },
+    })),
+
+  closeReplay: () =>
+    set({
+      replayActive: false,
+      replayPlaying: false,
+    }),
+
+  setReplayMonth: (month) => set({ replayMonth: month }),
+
+  setReplayMode: (mode) => set({ replayMode: mode }),
+
+  setReplayPlaying: (playing) => set({ replayPlaying: playing }),
+
+  setReplaySpeedMs: (ms) => set({ replaySpeedMs: ms }),
+
+  cancelMapInteraction: () => set({ mapInteractionMode: { kind: "inspect" } }),
+
+  resetState: () =>
+    set({
+      ...INITIAL_DATA_STATE,
+      facilityCategories: { ...DEFAULT_FACILITY_CATEGORIES },
+      layerDataRevisions: {},
+      mapInteractionMode: { kind: "inspect" },
+      pendingFocusTarget: null,
+    }),
 }));

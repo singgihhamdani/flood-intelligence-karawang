@@ -25,13 +25,13 @@
 | 1 | **Tipologi banjir** | Karawang: luapan sungai + operasi waduk. Kota pesisir: rob. Kota padat: drainase perkotaan. Wilayah lereng: banjir bandang | Prioritas fitur, metode, indikator risiko |
 | 2 | **Jenis & hierarki wilayah** | Kota (kecamatan → kelurahan) vs kabupaten (kecamatan → desa/kelurahan) | `administrative_areas.level`, label UI |
 | 3 | **Wilayah hidrologis** | DAS besar dengan waduk (Citarum) vs DAS kecil perkotaan | `regions.hydro_aoi`, `hydrological_units` |
-| 4 | **Sistem koordinat metrik** | Karawang: UTM 48S (EPSG:32748). Medan: UTM 47N (EPSG:32647). Wilayah lain mengikuti zona UTM-nya | `regions.metric_epsg` |
+| 4 | **Sistem koordinat metrik & datum vertikal** | Karawang: UTM 48S (`EPSG:32748`), datum vertikal `EGM2008`. Wilayah lain mengikuti zona UTM-nya & wajib konversi datum TMA/pasang surut (lokal/MSL/LWS → `EGM2008`) | `regions.metric_epsg`, metadata `D-11`/`D-25` |
 | 5 | **Zona waktu** | WIB / WITA / WIT | `regions.timezone` |
 | 6 | **Sumber data & instansi** | BBWS dan pengelola waduk berbeda; BPBD, Pemda, stasiun BMKG berbeda | Katalog dataset, dataset card |
 | 7 | **Confounder deteksi satelit** | Sawah irigasi & tambak (Karawang); kawasan padat bangunan (kota besar); mangrove, lahan gambut, rawa | Mask/flag dan parameter metode deteksi |
 | 8 | **Parameter metode** | Ambang perubahan backscatter, minimum mapping unit, baseline musiman, ambang frekuensi titik rawan | `regions.settings` + versi `methodologies` |
-| 9 | **Kualitas DEM** | Ketersediaan DEMNAS/LiDAR; wilayah datar vs berbukit | Pilihan dataset DEM, keputusan HAND |
-| 10 | **Revisit & orbit Sentinel-1** | Jumlah lintasan dan orbit relatif berbeda per wilayah | Konfigurasi pipeline, catatan keterbatasan |
+| 9 | **Kualitas DEM & infrastruktur bertanggul** | Ketersediaan DEMNAS/LiDAR; dataran aluvial landai bertanggul saluran irigasi (HAND tidak valid untuk skenario luasan TMA — ADR-037) vs wilayah berbukit | Pilihan dataset DEM, pembatasan HAND hanya sebagai E3, *subgrid levees* SFINCS |
+| 10 | **Revisit, orbit, & bias urban Sentinel-1** | Jumlah lintasan, *orbit overlap*, pasca kegagalan Sentinel-1B (12 hari), serta *urban blind spot* (*double-bounce*) pada kelurahan padat | Konfigurasi pipeline, MMU adaptif, keseimbangan bobot E2 di FR-10 |
 | 11 | **Bobot risiko** | Disepakati dengan pemangku kepentingan lokal | Versi metodologi risk index |
 | 12 | **Validasi** | Data kejadian lokal untuk mengukur kesesuaian deteksi | `methodologies.validation_summary` per wilayah |
 | 13 | **Kelembagaan & otorisasi** | Siapa yang berwenang memverifikasi kejadian dan menerbitkan peringatan | Role, workflow review/peringatan |
@@ -40,10 +40,11 @@
 ## 3. Daftar Periksa Onboarding Wilayah Baru
 
 **A. Kajian awal**
-- [ ] Profil tipologi banjir dan riwayat kejadian utama (dari sumber resmi).
-- [ ] Penetapan tiga wilayah analisis: administratif, deteksi, hidrologis.
+- [ ] Profil tipologi banjir (termasuk potensi *compound flooding*) dan riwayat kejadian utama (dari sumber resmi).
+- [ ] Penetapan tiga wilayah analisis: administratif, deteksi, hidrologis, beserta inventaris simpul infrastruktur hidrolik/tanggul/bendung.
+- [ ] Standarisasi CRS metrik dan **datum vertikal** (`EGM2008` + offset datum pos TMA & pasang surut).
 - [ ] Identifikasi instansi pemilik data dan mekanisme perolehan data.
-- [ ] Identifikasi confounder tutupan lahan untuk deteksi satelit.
+- [ ] Identifikasi *confounder* tutupan lahan & potensi ***urban blind spot* SAR** pada kawasan permukiman padat.
 
 **B. Konfigurasi**
 - [ ] Baris `regions` baru: batas AOI, `metric_epsg`, zona waktu, bbox awal, `settings`.
@@ -62,7 +63,7 @@
 
 ## 4. Contoh Perbandingan: Karawang vs Medan
 
-| Aspek | Kabupaten Karawang (pilot) | Kota Medan (rencana awal PRD v1.0) |
+| Aspek | Kabupaten Karawang (pilot aktif) | Contoh Wilayah Perkotaan Padat *(mis. Kota Medan — studi pembanding)* |
 |---|---|---|
 | Tipologi utama | Luapan sungai (Citarum, Cibeet), pengaruh operasi waduk, genangan lokal, potensi pesisir | Banjir perkotaan/drainase, luapan sungai perkotaan, rob di pesisir utara |
 | Hierarki | Kabupaten → kecamatan → desa/kelurahan | Kota → kecamatan → kelurahan |

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { formatNumberId, formatValueWithUnit, formatWibDate, formatWibDateTime } from "./index";
+import {
+  formatEventDateByPrecision,
+  formatNumberId,
+  formatValueWithUnit,
+  formatWibDate,
+  formatWibDateTime,
+} from "./index";
 
 describe("WIB and number formatters (ADR-013)", () => {
   it("formats UTC ISO timestamps in Asia/Jakarta (WIB, UTC+7)", () => {
@@ -19,5 +25,14 @@ describe("WIB and number formatters (ADR-013)", () => {
     expect(formatNumberId(1915.88)).toBe("1.915,88");
     expect(formatValueWithUnit(null, "mm/hari")).toBe("Data belum tersedia");
     expect(formatValueWithUnit(42.5, "mm/hari")).toBe("42,5 mm/hari");
+  });
+
+  it("formats event dates honestly according to time_precision", () => {
+    expect(formatEventDateByPrecision("2026-07-02T07:06:31+07:00", "unknown")).toBe(
+      "Tanggal kejadian tidak tercatat (survei lapangan)",
+    );
+    expect(formatEventDateByPrecision("2024-01-01T00:00:00+07:00", "year")).toBe("Tahun 2024");
+    expect(formatEventDateByPrecision("2023-02-01T00:00:00+07:00", "month")).toBe("Feb 2023");
+    expect(formatEventDateByPrecision("2025-03-14T00:00:00+07:00", "date")).toBe("14 Mar 2025");
   });
 });

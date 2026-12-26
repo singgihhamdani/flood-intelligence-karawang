@@ -29,9 +29,14 @@ from app.modules.exposure.engine import (
     compute_hotspot_and_village_exposure,
     import_exposure_inputs,
 )
-from app.modules.hotspots.importer import import_inundation_hotspots
+from app.modules.hotspots.importer import (
+    import_inundation_hotspots,
+    re_enrich_hotspots_physical_e3,
+)
+from app.modules.hotspots.land_enrichment import enrich_hotspots_with_rtrw_land_context
 from app.modules.jobs.service import IdempotentJobExistsError
 from app.modules.rainfall.importer import import_rainfall_chirps
+from app.modules.scenarios.importer import import_hydrodynamic_scenario
 from app.storage.filesystem import FilesystemStorageBackend
 
 
@@ -134,10 +139,33 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_events = sub.add_parser(
         "import-events",
-        help="Import historical flood events CSV (PD-13 subset) with honest precision guard.",
+        help="Import historical flood events CSV (D-10 / PD-13) with honest precision guard.",
     )
-    p_events.add_argument("--csv", required=True, type=Path)
+    p_events.add_argument("--csv", required=False, type=Path, default=None)
+    p_events.add_argument("--manifest", required=False, type=Path, default=None)
     p_events.add_argument("--region", default="karawang")
+    p_events.add_argument("--force", action="store_true")
+
+    p_land = sub.add_parser(
+        "enrich-hotspots-land-context",
+        help="Enrich active hotspots with official RTRW 2025 KP2B (D-14) & Tambak (D-15) polygons.",
+    )
+    p_land.add_argument("--manifest", required=True, type=Path)
+    p_land.add_argument("--force", action="store_true")
+
+    p_e3 = sub.add_parser(
+        "enrich-hotspots-e3",
+        help="Recompute E3 physical indicators on active hotspots from current N2 COGs.",
+    )
+    p_e3.add_argument("--region", default="karawang")
+    p_e3.add_argument("--force", action="store_true")
+
+    p_scen = sub.add_parser(
+        "import-scenario",
+        help="Import a 2D hydrodynamic scenario manifest (SFINCS / HEC-RAS 2D Float32 COGs).",
+    )
+    p_scen.add_argument("--manifest", required=True, type=Path)
+    p_scen.add_argument("--force", action="store_true")
 
     return parser
 
@@ -270,10 +298,58 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 0
 
             if args.command == "import-events":
-                ev_out = import_flood_events_csv(db, args.csv, region_code=args.region)
+                ev_out = import_flood_events_csv(
+                    db,
+                    args.csv,
+                    region_code=args.region,
+                    manifest_path=args.manifest,
+                    storage=storage,
+                    app_env=settings.app_env,
+                    force=args.force,
+                )
                 db.commit()
                 print(
                     json.dumps({"status": "completed", **ev_out}, indent=2, default=_json_default)
+                )
+                return 0
+
+            if args.command == "enrich-hotspots-land-context":
+                land_out = enrich_hotspots_with_rtrw_land_context(
+                    db, storage, args.manifest, app_env=settings.app_env, force=args.force
+                )
+                print(
+                    json.dumps(
+                        {"status": "completed", **asdict(land_out)},
+                        indent=2,
+                        default=_json_default,
+                    )
+                )
+                return 0
+
+            if args.command == "enrich-hotspots-e3":
+                e3_out = re_enrich_hotspots_physical_e3(
+                    db, storage, region_code=args.region, force=args.force
+                )
+                db.commit()
+                print(
+                    json.dumps(
+                        {"status": "completed", **asdict(e3_out)},
+                        indent=2,
+                        default=_json_default,
+                    )
+                )
+                return 0
+
+            if args.command == "import-scenario":
+                scen_out = import_hydrodynamic_scenario(
+                    db, storage, args.manifest, app_env=settings.app_env, force=args.force
+                )
+                print(
+                    json.dumps(
+                        {"status": "completed", **asdict(scen_out)},
+                        indent=2,
+                        default=_json_default,
+                    )
                 )
                 return 0
 

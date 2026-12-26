@@ -3,7 +3,7 @@
 | Item | Detail |
 |---|---|
 | Versi dokumen | 0.3 (revisi Karawang — disetujui pemilik produk 16 Des 2026) |
-| Sumber kebutuhan | PRD v1.1 = `PRD_Flood_Intelligence_Kota_Medan.md` v1.0 + [PRD_ADDENDUM_01_KARAWANG.md](PRD_ADDENDUM_01_KARAWANG.md) |
+| Sumber kebutuhan | [PRD_Flood_Intelligence_Kabupaten_Karawang.md](PRD_Flood_Intelligence_Kabupaten_Karawang.md) (PRD v1.1 mandiri — menggantikan addendum terdahulu) |
 | Dokumen terkait | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), [DATABASE_DESIGN.md](DATABASE_DESIGN.md), [docs/DATA_REQUIREMENTS.md](docs/DATA_REQUIREMENTS.md), [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md), [docs/REGIONAL_ADAPTATION.md](docs/REGIONAL_ADAPTATION.md) |
 
 > Dokumen ini menjelaskan arsitektur logis dan fisik. Keputusan teknis yang **tidak** dinyatakan eksplisit di PRD diberi rujukan `ADR-xxx` dan dijelaskan di [TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md). Seluruh ADR berstatus *Accepted* (16 Des 2026).
@@ -266,6 +266,7 @@ schemas (Pydantic: request/response)  ← dipakai router & service
 | GET | `/audit-logs` | Jejak audit | admin | 2 |
 | GET | `/overview` | Ringkasan dashboard (indikator berstatus) | viewer | 1 (stub jujur), 4 |
 | GET | `/areas`, `/areas/{id}`, `/areas/search` | Batas administrasi (GeoJSON/list/pencarian) | viewer | 2 |
+| GET/POST/PATCH/DELETE | `/facilities`, `/facilities/{id}`, `/facilities/{id}/verify`, `/facilities/bulk-verify` | Daftar, input manual, edit/geser koordinat, verifikasi satuan/massal, & soft-delete fasilitas penting (`audit_logs`) | viewer (baca) / analyst (tulis) | 2–4 |
 | GET | `/regions/current` | Konfigurasi wilayah aktif (AOI, bbox, CRS metrik, zona waktu) | viewer | 2 |
 | GET | `/hydrological-units` | DAS/sub-DAS (GeoJSON) | viewer | 2 |
 | GET | `/layers`, `/layers/{id}` | Katalog layer + metadata | viewer | 1 (registry), 2 |
@@ -283,7 +284,7 @@ schemas (Pydantic: request/response)  ← dipakai router & service
 | GET | `/terrain-tiles/{z}/{x}/{y}.png` (via tiler) | Terrain-RGB untuk 3D | viewer | 3 |
 | GET/POST | `/scenarios` | Replay kejadian & skenario HAND indikatif (job) | viewer / analyst | 4 |
 | GET | `/imagery/sentinel1/scenes` | Katalog akuisisi Sentinel-1 untuk AOI | analyst | 3 |
-| GET | `/flood-events` (+ POST/PATCH, evidence) | Histori kejadian | viewer / operator (tulis) | 4 |
+| GET/POST/PATCH/DELETE | `/flood-events`, `/flood-events/{id}`, `/flood-events/{id}/verify` | Histori kejadian banjir, verifikasi, & recompute bukti hotspot E2 (`audit_logs`) | viewer (baca) / operator (tulis) | 4 |
 | GET | `/flood-detections` | Kandidat genangan | viewer | 4 |
 | POST | `/flood-detections/{id}/review` | Verifikasi hasil deteksi | operator/analyst | 4 |
 | GET | `/exposure` | Hasil exposure | viewer | 4 |
@@ -496,8 +497,8 @@ Konfigurasi divalidasi saat startup (pydantic-settings / zod) — aplikasi gagal
 
 ```
 flood-intelligence/                    # nama repo (ADR-027)
-├── PRD_Flood_Intelligence_Kota_Medan.md   # PRD v1.0 (tidak diubah)
-├── PRD_ADDENDUM_01_KARAWANG.md            # revisi → PRD v1.1
+├── PRD_Flood_Intelligence_Kabupaten_Karawang.md  # PRD v1.1 mandiri (aktif)
+├── PRD_ADDENDUM_01_KARAWANG.md       # arsip (superseded)
 ├── IMPLEMENTATION_PLAN.md
 ├── PROTOTYPE_PLAN.md                 # irisan vertikal prototype (ADR-036)
 ├── ARCHITECTURE.md

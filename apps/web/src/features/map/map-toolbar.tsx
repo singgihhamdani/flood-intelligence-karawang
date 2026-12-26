@@ -5,9 +5,12 @@ import {
   Box,
   Building2,
   Compass,
+  Droplets,
+  History,
   Info,
   Layers,
   Map as MapIcon,
+  MapPinPlus,
   Mountain,
   PanelLeftOpen,
   PanelRightOpen,
@@ -23,6 +26,7 @@ import {
   getCameraFocusPreset,
 } from "@/features/map/terrain-3d";
 import { Button } from "@/components/ui/button";
+import { useCurrentUser } from "@/lib/api/queries";
 import type { RegionCurrent } from "@/lib/api/types";
 import { useMapStore, type BasemapId, type CameraPresetId } from "@/stores/map-store";
 
@@ -31,6 +35,10 @@ interface MapToolbarProps {
 }
 
 export function MapToolbar({ region }: MapToolbarProps) {
+  const { data: user } = useCurrentUser();
+  const canManageData = Boolean(user?.permissions.includes("manage_data"));
+  const canManageEvents = Boolean(user?.permissions.includes("manage_events"));
+
   const basemapId = useMapStore((s) => s.basemapId);
   const is3dMode = useMapStore((s) => s.is3dMode);
   const activePreset = useMapStore((s) => s.activePreset);
@@ -41,6 +49,8 @@ export function MapToolbar({ region }: MapToolbarProps) {
   const webgl3dBannerDismissed = useMapStore((s) => s.webgl3dBannerDismissed);
   const leftPanelOpen = useMapStore((s) => s.leftPanelOpen);
   const rightPanelOpen = useMapStore((s) => s.rightPanelOpen);
+  const mapInteractionMode = useMapStore((s) => s.mapInteractionMode);
+  const replayActive = useMapStore((s) => s.replayActive);
 
   const setBasemap = useMapStore((s) => s.setBasemap);
   const set3dMode = useMapStore((s) => s.set3dMode);
@@ -51,6 +61,11 @@ export function MapToolbar({ region }: MapToolbarProps) {
   const setLeftPanelOpen = useMapStore((s) => s.setLeftPanelOpen);
   const setRightPanelOpen = useMapStore((s) => s.setRightPanelOpen);
   const requestView = useMapStore((s) => s.requestView);
+  const startCreateFacility = useMapStore((s) => s.startCreateFacility);
+  const startCreateFloodEvent = useMapStore((s) => s.startCreateFloodEvent);
+  const cancelMapInteraction = useMapStore((s) => s.cancelMapInteraction);
+  const openReplay = useMapStore((s) => s.openReplay);
+  const closeReplay = useMapStore((s) => s.closeReplay);
 
   const karawangBbox: [number, number, number, number] =
     region?.default_view.bbox ?? DEFAULT_KARAWANG_BBOX;
@@ -118,16 +133,13 @@ export function MapToolbar({ region }: MapToolbarProps) {
           <Button
             type="button"
             variant="ghost"
-            size="sm"
-            className="h-7 gap-1.5 px-2 text-xs font-medium"
+            size="icon"
+            className="h-7 w-7 text-muted-foreground hover:text-foreground"
             onClick={() => handlePresetChange("karawang")}
-            title={region?.default_view.note ?? "Reset ke bbox perkiraan Kabupaten Karawang"}
+            aria-label="Reset cakupan peta ke Kabupaten Karawang"
+            title={region?.default_view.note ?? "Reset ke cakupan Kabupaten Karawang"}
           >
-            <RotateCcw className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-            <span>Karawang</span>
-            {region?.default_view.is_approximate !== false && (
-              <span className="text-[10px] font-normal text-warning">(perkiraan)</span>
-            )}
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
 
           <div className="flex items-center gap-1 pl-0.5">
@@ -178,6 +190,72 @@ export function MapToolbar({ region }: MapToolbarProps) {
               ))}
             </select>
           </div>
+
+          {canManageData && (
+            <>
+              <div className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+              <Button
+                type="button"
+                variant={mapInteractionMode.kind === "create_facility" ? "default" : "ghost"}
+                size="sm"
+                className="h-7 gap-1.5 px-2 text-xs font-medium"
+                onClick={() => {
+                  if (mapInteractionMode.kind === "create_facility") {
+                    cancelMapInteraction();
+                  } else {
+                    startCreateFacility();
+                  }
+                }}
+                title="Tambah titik fasilitas penting baru di peta"
+              >
+                <MapPinPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Tambah Fasilitas</span>
+              </Button>
+            </>
+          )}
+
+          {canManageEvents && (
+            <>
+              <div className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+              <Button
+                type="button"
+                variant={mapInteractionMode.kind === "create_flood_event" ? "default" : "ghost"}
+                size="sm"
+                className="h-7 gap-1.5 px-2 text-xs font-medium"
+                onClick={() => {
+                  if (mapInteractionMode.kind === "create_flood_event") {
+                    cancelMapInteraction();
+                  } else {
+                    startCreateFloodEvent();
+                  }
+                }}
+                title="Lapor titik kejadian banjir baru di peta"
+              >
+                <Droplets className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Lapor Banjir</span>
+              </Button>
+            </>
+          )}
+
+          <div className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+          <Button
+            type="button"
+            variant={replayActive ? "default" : "ghost"}
+            size="sm"
+            className="h-7 gap-1.5 px-2 text-xs font-medium"
+            aria-pressed={replayActive}
+            onClick={() => {
+              if (replayActive) {
+                closeReplay();
+              } else {
+                openReplay();
+              }
+            }}
+            title="Putar ulang kronologi kejadian banjir historis BPBD & curah hujan (FR-17 Tingkat B)"
+          >
+            <History className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Replay Historis</span>
+          </Button>
         </div>
 
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-lg border border-border/90 bg-background/95 p-1 shadow-sm backdrop-blur-sm">
@@ -267,12 +345,12 @@ export function MapToolbar({ region }: MapToolbarProps) {
                 className="hidden items-center gap-1 text-[10px] text-muted-foreground xl:inline-flex"
                 title={
                   region?.terrain_tile_url
-                    ? "Terrain 3D & hillshade dinamis aktif menggunakan DEM Copernicus GLO-30 (30 m) melalui TiTiler Terrarium."
-                    : "Terrain DEM 3D membutuhkan impor COG GLO-30 (N2)."
+                    ? "Terrain 3D & hillshade dinamis aktif menggunakan DEM 30 m aktif (FABDEM/GLO-30) melalui TiTiler Terrarium."
+                    : "Terrain DEM 3D membutuhkan impor COG DEM (N2)."
                 }
               >
                 <Info className="h-3 w-3" aria-hidden="true" />
-                {region?.terrain_tile_url ? "Terrain GLO-30" : "Terrain belum ada"}
+                {region?.terrain_tile_url ? "Terrain DEM 30m" : "Terrain belum ada"}
               </span>
             </div>
           )}
@@ -295,6 +373,35 @@ export function MapToolbar({ region }: MapToolbarProps) {
           )}
         </div>
       </div>
+
+      {mapInteractionMode.kind !== "inspect" && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-auto flex max-w-xl items-center gap-2 self-start rounded-lg border border-primary/40 bg-background/95 px-3 py-1.5 text-[11px] text-foreground shadow-sm"
+        >
+          <MapPinPlus className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+          <span className="min-w-0 flex-1 leading-snug">
+            {mapInteractionMode.kind === "create_facility"
+              ? "Mode tambah fasilitas: klik lokasi di peta untuk meletakkan pin."
+              : mapInteractionMode.kind === "move_facility"
+                ? "Mode geser titik fasilitas: klik peta atau seret pin biru untuk memperbarui koordinat."
+                : mapInteractionMode.kind === "create_flood_event"
+                  ? "Mode lapor kejadian banjir: klik lokasi di peta untuk meletakkan titik kejadian."
+                  : "Mode geser titik kejadian banjir: klik peta atau seret pin biru untuk memperbarui koordinat."}
+          </span>
+          <button
+            type="button"
+            onClick={cancelMapInteraction}
+            className="cursor-pointer rounded border border-border bg-surface px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent"
+          >
+            {mapInteractionMode.kind === "move_facility" ||
+            mapInteractionMode.kind === "move_flood_event"
+              ? "Selesai"
+              : "Batal"}
+          </button>
+        </div>
+      )}
 
       {webgl3dFallbackReason && !webgl3dBannerDismissed && !is3dMode && (
         <div

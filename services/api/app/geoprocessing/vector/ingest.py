@@ -12,7 +12,7 @@ import geopandas as gpd
 import numpy as np
 import rasterio
 from rasterio.warp import transform_bounds
-from shapely import make_valid
+from shapely import force_2d, make_valid
 from shapely.geometry import (
     GeometryCollection,
     LineString,
@@ -237,10 +237,14 @@ def prepare_vector_geodataframe(
     invalid_found = 0
     repaired_count = 0
     unrepairable_count = 0
+    stripped_to_2d_count = 0
     normalized_geoms: list[BaseGeometry | None] = []
 
     for geom in working.geometry:
         current: BaseGeometry = geom
+        if getattr(current, "has_z", False) or getattr(current, "has_m", False):
+            current = force_2d(current)
+            stripped_to_2d_count += 1
         if not current.is_valid:
             invalid_found += 1
             current = make_valid(current)
@@ -367,6 +371,7 @@ def prepare_vector_geodataframe(
         "valid_feature_count": len(working),
         "invalid_geometries_found": invalid_found,
         "invalid_geometries_repaired": repaired_count,
+        "geometries_stripped_to_2d": stripped_to_2d_count,
         "duplicates_dropped": duplicates_dropped,
         "bbox_wgs84": list(bbox_wgs84),
         "metric_epsg": metric_epsg,

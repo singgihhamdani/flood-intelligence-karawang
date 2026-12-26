@@ -40,17 +40,17 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div
           role="status"
           aria-label="Banner status prototype"
-          className="flex h-6 shrink-0 items-center justify-center gap-2 border-b border-warning/30 bg-warning/10 px-3 text-[11px] text-foreground"
+          className="flex h-7 shrink-0 items-center justify-center gap-2 bg-slate-900 px-3 text-[11px] text-slate-300"
         >
-          <AlertTriangle className="h-3 w-3 shrink-0 text-warning" aria-hidden="true" />
-          <span className="truncate font-semibold">Prototype — data non-resmi</span>
-          <span className="hidden truncate text-muted-foreground sm:inline">
+          <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400" aria-hidden="true" />
+          <span className="truncate font-semibold text-white">Prototype — data non-resmi</span>
+          <span className="hidden truncate text-slate-400 sm:inline">
             · Bukan peta resmi BPBD, bukan prediksi, dan bukan sistem peringatan dini
           </span>
           <button
             type="button"
             onClick={() => setLimitationsOpen(true)}
-            className="shrink-0 font-medium text-primary underline-offset-2 hover:underline"
+            className="shrink-0 font-medium text-sky-300 underline-offset-2 transition-colors hover:text-white hover:underline"
           >
             Keterbatasan
           </button>

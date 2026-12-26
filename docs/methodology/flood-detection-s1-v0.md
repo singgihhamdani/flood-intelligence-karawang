@@ -7,7 +7,7 @@
 | **Status Validasi** | `unvalidated` |
 | **Wilayah Pilot** | Wilayah Deteksi Kabupaten Karawang (batas admin + buffer 3 km, `EPSG:32748`, grid 20 m) |
 | **Periode Arsip** | Baseline musiman: `2017-01-01` s.d. `2023-12-17` · Jendela deteksi 3 tahun: `2023-12-17` s.d. `2026-12-16` |
-| **Rujukan Keputusan** | `ADR-025`, `ADR-028`, `ADR-033`, `ADR-035` |
+| **Rujukan Keputusan** | `ADR-025`, `ADR-028`, `ADR-033`, `ADR-035`, `ADR-039` |
 | **Implementasi** | `notebooks/04_s1_archive.ipynb`, `services/api/app/geoprocessing/gee/sentinel1.py` |
 
 ---
@@ -75,15 +75,17 @@ Dari seluruh akuisisi dalam jendela 3 tahun, dihitung 5 raster keluaran pada gri
 ## 4. Keterbatasan & Larangan Interpretasi (`unvalidated`)
 
 1. **`freq_ratio` BUKAN probabilitas banjir:** Nilai `0.15` berarti 15% dari jadwal lintas satelit Sentinel-1 dalam 3 tahun terakhir menunjukkan penurunan backscatter ekstrem di piksel tersebut — **bukan** peluang 15% terjadinya banjir per tahun atau periode ulang hidrologi.
-2. **Jeda lintas satelit (~6–12 hari):** Banjir bandang atau genangan urban singkat (< 1 hari) yang surut sebelum satelit melintas **tidak akan terekam** (*false negative*).
-3. **Kawasan permukiman padat & *double-bounce*:** Di area bangunan rapat, refleksi *double-bounce* dinding-air dan bayangan bangunan justru dapat menaikkan backscatter VV, sehingga genangan dangkal di jalan sempit/permukiman padat sering tidak terdeteksi oleh VV saja.
-4. **Sawah irigasi & pengolahan lahan:** Perubahan jadwal tanam/penggenangan sawah di luar pola median 2017–2023 masih dapat memicu anomali. Gunakan atribut `land_context` / `frac_cropland` saat menafsirkan hasil.
-5. **Tidak mengukur kedalaman air:** Sinyal SAR hanya mendeteksi indikasi keberadaan permukaan air datar, bukan kedalaman genangan (cm/m).
+2. **Jeda lintas satelit (~12 hari pasca kegagalan Sentinel-1B Des 2021):** Sejak Sentinel-1B berhenti beroperasi (Desember 2021), jeda lintas jatuh dari ~6 hari menjadi **12 hari** sepanjang 2022–2025 (hingga Sentinel-1C aktif bertahap). Banjir drainase urban singkat (< 24 jam) sangat besar kemungkinannya surut sebelum satelit melintas (*false negative*).
+3. **Bias periode 3 tahun & *orbit overlap*:** Jendela deteksi prototype (`2023–2026`) terdampak anomali kering **El Niño 2023–2024** dan **melewatkan banjir besar historis Karawang (Februari 2020 & Februari 2021)**. Selain itu, penjumlahan `obs_count` lintas *relative orbit* belum menormalisasi area tumpang tindih *swath* (di mana area *overlap* 2 orbit memiliki `obs_count` ±2× lebih besar serta perbedaan jam lintas lokal ~06:00 vs ~18:00 WIB).
+4. **Kawasan permukiman padat & *double-bounce*:** Di area bangunan rapat (Karawang Barat/Timur, Cikampek, Klari, zona industri), refleksi *double-bounce* dinding–air dan bayangan bangunan justru dapat menaikkan backscatter VV, sehingga genangan dangkal di jalan sempit/permukiman padat sering tidak terdeteksi oleh VV saja (*urban blind spot*).
+5. **Kelemahan baseline 2 musim terhadap pola tanam IP200–IP300 PJT II:** Sawah irigasi Karawang digilir per blok golongan air (fase olah tanah tergenang hanya 2–4 minggu) sehingga median 6 bulanan (`wet`/`dry`) masih didominasi fase vegetatif/panen; akibatnya genangan olah tanah rutin tetap dapat jatuh > 4–8 dB di bawah median dan memicu *false positive*. Gunakan atribut `land_context` / `frac_cropland` saat menafsirkan hasil.
+6. **Tidak mengukur kedalaman air:** Sinyal SAR hanya mendeteksi indikasi keberadaan permukaan air datar, bukan kedalaman genangan (cm/m).
 
 ---
 
-## 5. Rencana Peningkatan ke `v1-validated`
+## 5. Rencana Peningkatan ke `v1-validated` (ADR-039)
 
-- Evaluasi sensitivitas ambang (`anomaly_drop_db`, `absolute_water_max_db`) dan penambahan rasio polarisasi `VH` / *coherence* interferometrik (untuk area urban padat) terhadap **kejadian banjir historis terverifikasi BPBD Karawang** (menghitung precision, recall, F1, dan confusion matrix).
-- Integrasi deteksi optik bebas awan (Sentinel-2 MNDWI/NDWI) sebagai penguat silang saat cuaca cerah.
-- Penyesuaian masker sawah/tambak dengan peta Lahan Baku Sawah (ATR/BPN) dan peta tutupan lahan resmi daerah.
+- **Arsip penuh sejak 2017 (wajib `v1-validated`):** Memperluas jendela deteksi dari 3 tahun menjadi arsip penuh Sentinel-1 & CHIRPS sejak 2017 (mencakup banjir besar 2020–2021). Pada fase prototype sendiri, perhitungan baseline musiman di GEE tetap diarahkan memanfaatkan arsip penuh sejak 2017 (bila komputasi memungkinkan) agar tidak bias oleh anomali El Niño.
+- **Baseline *rolling window* & dual-pol `VV+VH`:** Mengganti median 2 musim statis dengan baseline *rolling window* ±30–45 hari (atau per bulan, persentil P15/MAD), menambahkan polarisasi `VH` dan rasio `VH/VV`, serta menerapkan normalisasi *orbit overlap*.
+- **Integrasi masker resmi sejak prapemrosesan (N4):** Memasukkan peta sawah KP2B/LP2B (`D-14`) dan tambak RTRW 2025 (`D-15`) sejak tahap N4, bukan hanya pengayaan pasca-poligon.
+- **Resolusi 10 m & jalur kawasan urban:** Menggunakan filter speckle *edge-preserving* (Lee / Refined Lee 5×5) pada 10 m, mengevaluasi *interferometric coherence loss* (SLC) untuk kawasan permukiman padat, dan memvalidasi kuantitatif (precision, recall, F1, FPR sawah) terhadap kejadian terverifikasi BPBD Karawang (`D-10`).

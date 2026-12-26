@@ -374,6 +374,7 @@ def _upsert_map_layer(
         db.flush()
         return layer
 
+    prev_dataset_id = layer.dataset_id
     layer.name = name
     layer.group_code = group_code
     layer.dataset_id = dataset.id
@@ -393,6 +394,21 @@ def _upsert_map_layer(
     layer.published_at = now
     layer.published_by = actor_user_id
     db.flush()
+
+    if prev_dataset_id != dataset.id:
+        remaining = int(
+            db.execute(
+                select(func.count())
+                .select_from(MapLayer)
+                .where(MapLayer.dataset_id == prev_dataset_id)
+            ).scalar_one()
+        )
+        if remaining == 0:
+            prev_ds = db.get(Dataset, prev_dataset_id)
+            if prev_ds is not None and prev_ds.status in {"available", "stale"}:
+                prev_ds.status = "archived"
+                db.flush()
+
     return layer
 
 
@@ -500,17 +516,28 @@ def import_admin_boundaries(
 
         regency_prep = prepared_levels["regency"]
         acquired_at = _parse_iso_datetime(verified.raw.get("downloaded_at"))
+        dataset_name = (
+            _clean_str(src_meta.get("dataset_title"))
+            or "Batas Administrasi Kabupaten Karawang (HDX COD-AB)"
+        )
+        dataset_desc = _clean_str(src_meta.get("description")) or (
+            "Batas kabupaten (1), kecamatan (30), dan desa/kelurahan (309) Kabupaten Karawang."
+        )
+        source_ref = (
+            _clean_str(src_meta.get("source_reference"))
+            or f"{verified.dataset_id} · {verified.dataset_slug}"
+        )
+        source_type_val = _clean_str(src_meta.get("source_type")) or (
+            "open_data_download" if verified.prototype_source else "file_delivery"
+        )
         dataset = _upsert_dataset(
             db,
             slug=verified.dataset_slug,
-            name="Batas Administrasi Kabupaten Karawang (HDX COD-AB)",
-            description=(
-                "Batas kabupaten (1), kecamatan (30), dan desa/kelurahan (309) "
-                "Kabupaten Karawang untuk prototype."
-            ),
+            name=dataset_name,
+            description=dataset_desc,
             provider=str(src_meta.get("provider", "HDX COD-AB Indonesia")),
-            source_type="open_data_download",
-            source_reference="PD-01 · cod-ab-idn",
+            source_type=source_type_val,
+            source_reference=source_ref,
             source_url=_clean_str(src_meta.get("dataset_page_url")),
             data_type="vector",
             data_origin=verified.data_origin,
@@ -518,7 +545,7 @@ def import_admin_boundaries(
             spatial_resolution_m=None,
             resolution_note="Batas administrasi kabupaten, kecamatan, hingga desa/kelurahan (ADM4)",
             temporal_resolution="static",
-            temporal_coverage_start=datetime.fromisoformat("2020-04-01T00:00:00+00:00"),
+            temporal_coverage_start=datetime.fromisoformat("2015-01-01T00:00:00+00:00"),
             temporal_coverage_end=datetime.fromisoformat("2025-10-30T23:59:59+00:00"),
             native_crs=regency_prep.source_crs,
             units=None,
@@ -564,7 +591,8 @@ def import_admin_boundaries(
             progress=60.0,
         )
 
-        valid_from = date(2025, 10, 30)
+        valid_from_raw = _clean_str(verified.raw.get("valid_from"))
+        valid_from = date.fromisoformat(valid_from_raw) if valid_from_raw else date(2025, 10, 30)
         code_to_id: dict[str, UUID] = {}
         total_loaded = 0
 
@@ -583,8 +611,9 @@ def import_admin_boundaries(
                 }
                 existing = db.execute(
                     select(AdministrativeArea).where(
+                        AdministrativeArea.region_id == region.id,
                         AdministrativeArea.code == code,
-                        AdministrativeArea.valid_from == valid_from,
+                        AdministrativeArea.is_current.is_(True),
                     )
                 ).scalar_one_or_none()
                 if existing is None:
@@ -614,6 +643,7 @@ def import_admin_boundaries(
                     existing.geom_display = _geom_wkt(row["_geom_display"])
                     existing.area_m2 = float(row["_computed_area_m2"])
                     existing.source_asset_id = asset.id
+                    existing.valid_from = valid_from
                     existing.is_current = True
                     existing.attributes = attrs
                     db.flush()
@@ -629,7 +659,7 @@ def import_admin_boundaries(
         updated_settings = dict(region.settings)
         updated_settings["default_view_is_approximate"] = False
         updated_settings["default_view_note"] = (
-            "Batas administratif terimpor dari HDX COD-AB Indonesia (PD-01, non-resmi prototype)."
+            f"Batas administratif terimpor dari {dataset.provider} ({verified.dataset_id})."
         )
         region.settings = updated_settings
 
@@ -650,6 +680,7 @@ def import_admin_boundaries(
             source_config={
                 "endpoint": "/api/v1/areas?level=district&format=geojson",
                 "village_endpoint": "/api/v1/areas?level=village&format=geojson",
+                "regency_endpoint": "/api/v1/areas?level=regency&format=geojson",
                 "geometry_type": "polygon",
             },
             style={
@@ -687,6 +718,9 @@ def import_admin_boundaries(
         )
 
         db.execute(text("ANALYZE public.administrative_areas"))
+        from app.modules.exposure.engine import sync_exposure_inputs_admin_areas
+
+        sync_exposure_inputs_admin_areas(db, region.id)
         summary_payload = {
             "dataset_id": str(dataset.id),
             "asset_id": str(asset.id),
@@ -750,20 +784,35 @@ def import_rivers(
         all_checks = list(verified.checks) + prep.checks
         acquired_at = _parse_iso_datetime(verified.raw.get("downloaded_at"))
 
+        dataset_name = (
+            _clean_str(src_meta.get("dataset_title"))
+            or "Jaringan Sungai & Saluran Karawang (OSM Overpass)"
+        )
+        dataset_desc = (
+            _clean_str(src_meta.get("description"))
+            or "Jaringan sungai utama, kanal, dan saluran drainase/irigasi."
+        )
+        source_ref = (
+            _clean_str(src_meta.get("source_reference"))
+            or f"{verified.dataset_id} · {verified.dataset_slug}"
+        )
+        source_type_val = _clean_str(src_meta.get("source_type")) or (
+            "open_data_download" if verified.prototype_source else "file_delivery"
+        )
         dataset = _upsert_dataset(
             db,
             slug=verified.dataset_slug,
-            name="Jaringan Sungai & Saluran Karawang (OSM Overpass)",
-            description="Jaringan sungai utama, kanal, dan saluran drainase/irigasi dari OSM.",
+            name=dataset_name,
+            description=dataset_desc,
             provider=str(src_meta.get("provider", "OpenStreetMap contributors")),
-            source_type="open_data_download",
-            source_reference="PD-09 · OSM Overpass",
-            source_url="https://www.openstreetmap.org",
+            source_type=source_type_val,
+            source_reference=source_ref,
+            source_url=_clean_str(src_meta.get("source_url")),
             data_type="vector",
             data_origin=verified.data_origin,
             layer_group="rivers_hydrology",
             spatial_resolution_m=None,
-            resolution_note="Vektor garis sungai, kanal, saluran irigasi (EPSG:4326)",
+            resolution_note="Vektor garis sungai, saluran irigasi, dan drainase (EPSG:4326)",
             temporal_resolution="static",
             temporal_coverage_start=None,
             temporal_coverage_end=acquired_at,
@@ -771,7 +820,7 @@ def import_rivers(
             units="m",
             license_text=str(src_meta.get("license", "ODbL 1.0")),
             license_url=_clean_str(src_meta.get("license_url")),
-            citation="© OpenStreetMap contributors",
+            citation=_clean_str(src_meta.get("citation")) or "© OpenStreetMap contributors",
             limitations=verified.limitations,
             visibility=verified.visibility,
             prototype_source=verified.prototype_source,
@@ -831,7 +880,9 @@ def import_rivers(
                     attributes={
                         "intermittent": _clean_str(row.get("intermittent")),
                         "width": _clean_str(row.get("width")),
-                        "prototype_source": True,
+                        "source_layer": _clean_str(row.get("source_layer")),
+                        "source_authority": _clean_str(row.get("source_authority")),
+                        "prototype_source": verified.prototype_source,
                     },
                     is_current=True,
                 )
@@ -895,6 +946,9 @@ def import_rivers(
             },
         )
         db.execute(text("ANALYZE public.rivers"))
+        from app.modules.hotspots.land_enrichment import refresh_hotspots_river_distance
+
+        refresh_hotspots_river_distance(db, region.id, metric_epsg=region.metric_epsg)
         complete_job(
             db,
             job,
@@ -961,23 +1015,36 @@ def import_facilities(
         all_checks = list(verified.checks) + prep.checks
         acquired_at = _parse_iso_datetime(verified.raw.get("downloaded_at"))
 
+        dataset_name = (
+            _clean_str(src_meta.get("dataset_title")) or "Fasilitas Penting Karawang (OSM Overpass)"
+        )
+        dataset_desc = _clean_str(src_meta.get("description")) or (
+            "Sekolah, rumah sakit, puskesmas, klinik, kantor pemerintahan, "
+            "polisi, pemadam, dan titik evakuasi."
+        )
+        source_ref = (
+            _clean_str(src_meta.get("source_reference"))
+            or f"{verified.dataset_id} · {verified.dataset_slug}"
+        )
+        source_type_val = _clean_str(src_meta.get("source_type")) or (
+            "open_data_download" if verified.prototype_source else "file_delivery"
+        )
         dataset = _upsert_dataset(
             db,
             slug=verified.dataset_slug,
-            name="Fasilitas Penting Karawang (OSM Overpass)",
-            description=(
-                "Sekolah, rumah sakit, puskesmas, klinik, kantor pemerintahan, "
-                "polisi, pemadam, dan titik evakuasi dari OSM (unverified)."
-            ),
+            name=dataset_name,
+            description=dataset_desc,
             provider=str(src_meta.get("provider", "OpenStreetMap contributors")),
-            source_type="open_data_download",
-            source_reference="PD-10 · OSM Overpass",
-            source_url="https://www.openstreetmap.org",
+            source_type=source_type_val,
+            source_reference=source_ref,
+            source_url=_clean_str(src_meta.get("source_url")),
             data_type="vector",
             data_origin=verified.data_origin,
             layer_group="buildings_population",
             spatial_resolution_m=None,
-            resolution_note="Titik lokasi fasilitas penting (centroid untuk bangunan poligon)",
+            resolution_note=(
+                "Titik lokasi fasilitas penting & evakuasi (resmi Pemda/BPBD + pelengkap OSM)"
+            ),
             temporal_resolution="static",
             temporal_coverage_start=None,
             temporal_coverage_end=acquired_at,
@@ -985,7 +1052,7 @@ def import_facilities(
             units=None,
             license_text=str(src_meta.get("license", "ODbL 1.0")),
             license_url=_clean_str(src_meta.get("license_url")),
-            citation="© OpenStreetMap contributors",
+            citation=_clean_str(src_meta.get("citation")) or "© OpenStreetMap contributors",
             limitations=verified.limitations,
             visibility=verified.visibility,
             prototype_source=verified.prototype_source,
@@ -1025,8 +1092,50 @@ def import_facilities(
             progress=60.0,
         )
 
+        # ADR-038: preserve manually verified/edited/deactivated facilities across re-imports
+        preserved_raw: list[Any] = list(
+            db.execute(
+                text(
+                    """
+                    SELECT source_feature_id
+                    FROM public.critical_facilities
+                    WHERE region_id = :rid
+                      AND source_feature_id IS NOT NULL
+                      AND COALESCE((attributes->>'manual_override')::boolean, false) = true
+                    """
+                ),
+                {"rid": str(region.id)},
+            )
+            .scalars()
+            .all()
+        )
+        preserved_source_ids: set[str] = {str(sid) for sid in preserved_raw}
+
+        preserved_active_count = int(
+            db.execute(
+                text(
+                    """
+                    SELECT COUNT(*)
+                    FROM public.critical_facilities
+                    WHERE region_id = :rid
+                      AND is_current = true
+                      AND COALESCE((attributes->>'manual_override')::boolean, false) = true
+                    """
+                ),
+                {"rid": str(region.id)},
+            ).scalar_one()
+        )
+
         db.execute(
-            text("UPDATE public.critical_facilities SET is_current = false WHERE region_id = :rid"),
+            text(
+                """
+                UPDATE public.critical_facilities
+                SET is_current = false
+                WHERE region_id = :rid
+                  AND is_current = true
+                  AND COALESCE((attributes->>'manual_override')::boolean, false) = false
+                """
+            ),
             {"rid": str(region.id)},
         )
 
@@ -1042,10 +1151,17 @@ def import_facilities(
             "other",
         }
         fac_rows: list[CriticalFacility] = []
+        skipped_manual_overrides = 0
         for idx, row in prep.gdf.iterrows():
             src_id = _clean_str(row.get("source_feature_id")) or f"row-{idx}"
+            if src_id in preserved_source_ids:
+                skipped_manual_overrides += 1
+                continue
             raw_type = (_clean_str(row.get("facility_type")) or "other").lower()
             fac_type = raw_type if raw_type in allowed_types else "other"
+            raw_ver = (_clean_str(row.get("verification_status")) or "unverified").lower()
+            ver_status = raw_ver if raw_ver in {"verified", "unverified"} else "unverified"
+            row_proto = ver_status != "verified"
             fac_rows.append(
                 CriticalFacility(
                     region_id=region.id,
@@ -1054,18 +1170,33 @@ def import_facilities(
                     geom=_geom_wkt(row.geometry),
                     source_asset_id=asset.id,
                     source_feature_id=src_id,
-                    verification_status="unverified",
+                    verification_status=ver_status,
                     attributes={
                         "osm_amenity": _clean_str(row.get("osm_amenity")),
                         "osm_healthcare": _clean_str(row.get("osm_healthcare")),
                         "osm_office": _clean_str(row.get("osm_office")),
-                        "prototype_source": True,
+                        "source_origin": _clean_str(row.get("source_origin")),
+                        "sub_type": _clean_str(row.get("sub_type")),
+                        "prototype_source": row_proto,
                     },
                     is_current=True,
                 )
             )
-        db.add_all(fac_rows)
-        db.flush()
+        if fac_rows:
+            db.add_all(fac_rows)
+            db.flush()
+
+        if preserved_active_count > 0 or skipped_manual_overrides > 0:
+            log_job_step(
+                db,
+                job_id=job.id,
+                step="preserve_manual_overrides",
+                message=(
+                    f"ADR-038: mempertahankan {preserved_active_count} fasilitas manual_override "
+                    f"(melewati {skipped_manual_overrides} baris duplikat dari sumber)."
+                ),
+                progress=72.0,
+            )
 
         # Deterministic LATERAL spatial join to current village boundaries (handles shared edges).
         db.execute(
@@ -1249,7 +1380,36 @@ def _infer_external_dataset_meta(verified: VerifiedManifest) -> dict[str, Any]:
             "citation": citation,
             "units": None,
         }
-    if "dem-glo30" in slug:
+    if "dem-glo30" in slug or "dem-fabdem" in slug:
+        is_fabdem = any(
+            isinstance(c, dict)
+            and (
+                "fabdem" in str(c.get("collection_id", "")).lower()
+                or "fabdem" in str(c.get("name", "")).lower()
+            )
+            for c in cols
+        )
+        if is_fabdem:
+            return {
+                "name": "DEM Bare-Earth FABDEM (30 m), Turunan Topografi & HAND MERIT Hydro",
+                "description": (
+                    "Kumpulan COG EPSG:32748 berbasis FABDEM bare-earth DTM 30 m (float32, "
+                    "bangunan & kanopi dihilangkan): DEM elevasi, kemiringan lereng, hillshade, "
+                    "elevasi relatif lokal 500 m, jarak sungai RBI/DPUPR, dan HAND MERIT 90 m."
+                ),
+                "provider": "University of Bristol / Fathom (FABDEM 30 m) & MERIT Hydro v1.0.1",
+                "source_reference": source_ref,
+                "data_type": "raster",
+                "layer_group": "elevation_terrain",
+                "analysis_type": "terrain",
+                "resolution_note": (
+                    "FABDEM bare-earth DTM 30 m (CC-BY-NC-SA 4.0); HAND ±90 m (EPSG:32748)"
+                ),
+                "temporal_resolution": "static",
+                "license": license_text,
+                "citation": citation,
+                "units": "m / deg",
+            }
         return {
             "name": "DEM Copernicus GLO-30, Turunan Topografi & HAND MERIT Hydro",
             "description": (
@@ -1417,18 +1577,27 @@ def _register_n2_raster_layers(
     asset_by_filename: dict[str, DataAsset],
     actor_user_id: UUID | None,
 ) -> list[str]:
-    """Register live TiTiler COG layers for N2 DEM, HAND, Slope, and Hillshade."""
+    """Register live TiTiler COG layers for N2 DEM (FABDEM/GLO-30), HAND, Slope, and Hillshade."""
+    is_fabdem = "dem_fabdem_detection_30m_32748.tif" in asset_by_filename
+    dem_filename = (
+        "dem_fabdem_detection_30m_32748.tif"
+        if is_fabdem
+        else "dem_glo30_detection_30m_32748.tif"
+    )
+    dem_label = "FABDEM 30 m Bare-Earth" if is_fabdem else "Copernicus GLO-30"
+    deriv_label = "FABDEM 30 m" if is_fabdem else "GLO-30"
+
     specs: list[dict[str, Any]] = [
         {
-            "filename": "dem_glo30_detection_30m_32748.tif",
+            "filename": dem_filename,
             "slug": "karawang-dem-glo30",
-            "name": "DEM Elevasi (Copernicus GLO-30)",
+            "name": f"DEM Elevasi ({dem_label})",
             "rescale": "0,120",
             "colormap": "terrain",
             "opacity": 0.72,
             "sort_order": 30,
             "legend": {
-                "title": "Elevasi",
+                "title": f"Elevasi ({dem_label})",
                 "unit": "mdpl",
                 "items": [
                     {
@@ -1467,7 +1636,7 @@ def _register_n2_raster_layers(
         {
             "filename": "slope_deg_detection_30m_32748.tif",
             "slug": "karawang-slope-glo30",
-            "name": "Kemiringan Lereng (Turunan GLO-30)",
+            "name": f"Kemiringan Lereng (Turunan {deriv_label})",
             "rescale": "0,25",
             "colormap": "ylorrd",
             "opacity": 0.65,
@@ -1489,7 +1658,7 @@ def _register_n2_raster_layers(
         {
             "filename": "hillshade_detection_30m_32748.tif",
             "slug": "karawang-hillshade-glo30",
-            "name": "Hillshade Relief (Turunan GLO-30)",
+            "name": f"Hillshade Relief (Turunan {deriv_label})",
             "rescale": "1,255",
             "colormap": "gray",
             "opacity": 0.45,
@@ -1572,7 +1741,9 @@ def _register_n4_and_n6_raster_layers(
     """Register live TiTiler COG layers for N4 (land context, S1 frequency) and N6 (WorldPop)."""
     updated: list[str] = []
 
-    lc_asset = asset_by_filename.get("land_context_20m_32748.tif")
+    lc_asset = asset_by_filename.get("land_context_10m_32748.tif") or asset_by_filename.get(
+        "land_context_20m_32748.tif"
+    )
     if lc_asset is not None:
         discrete_cmap = (
             '{"1":[220,38,38,215],"2":[101,163,13,180],"3":[2,132,199,205],"4":[148,163,184,85]}'
@@ -1619,8 +1790,11 @@ def _register_n4_and_n6_raster_layers(
         )
         updated.append(layer.slug)
 
-    freq_asset = asset_by_filename.get("s1_freq_ratio_20m_32748.tif")
+    freq_asset = asset_by_filename.get("s1_freq_ratio_10m_32748.tif") or asset_by_filename.get(
+        "s1_freq_ratio_20m_32748.tif"
+    )
     if freq_asset is not None:
+        is_10m = "10m" in freq_asset.asset_key
         tile_url = (
             f"/tiles/assets/{freq_asset.id}/tiles/WebMercatorQuad/{{z}}/{{x}}/{{y}}.png"
             "?rescale=0.02,0.5&colormap_name=ylorrd"
@@ -1628,7 +1802,11 @@ def _register_n4_and_n6_raster_layers(
         layer = _upsert_map_layer(
             db,
             slug="karawang-s1-inundation-frequency",
-            name="Frekuensi Anomali Genangan Sentinel-1 (Deskriptif, 3 Tahun)",
+            name=(
+                "Frekuensi Anomali Genangan Sentinel-1 (Dual-Pol 10 m, Arsip 2017+)"
+                if is_10m
+                else "Frekuensi Anomali Genangan Sentinel-1 (Deskriptif, 3 Tahun)"
+            ),
             group_code="flood_events_detection",
             dataset=dataset,
             current_asset_id=freq_asset.id,

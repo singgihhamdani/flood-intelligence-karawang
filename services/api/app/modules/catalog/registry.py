@@ -148,6 +148,38 @@ _BASELINE_LAYERS: tuple[MapLayerOut, ...] = (
         ),
     ),
     MapLayerOut(
+        id="layer-sempadan-sungai-rtrw",
+        slug="karawang-sempadan-sungai-rtrw",
+        name="Sempadan Sungai (RTRW 2025)",
+        group_code="rivers_hydrology",
+        layer_type="geojson",
+        status="unavailable",
+        data_origin="reported",
+        prototype_source=False,
+        source_provider="Pemerintah Kabupaten Karawang — Rencana Pola Ruang RTRW 2025 (1:50.000)",
+        source_reference="RTRW 2025 · KSMPDN=K09B (Sempadan Sungai)",
+        resolution_note="Skala 1:50.000 (1.296 poligon pada 30 kecamatan)",
+        period_note="RTRW 2025",
+        license="Internal Pemerintah Daerah Kabupaten Karawang",
+        limitations=(
+            "Zona regulasi tata ruang sempadan sungai skala 1:50.000, bukan batas fisik genangan "
+            "hidrodinamika atau batas persil kadastral."
+        ),
+        unavailable_reason="Menunggu impor CLI import-sempadan-sungai.",
+        default_opacity=0.72,
+        sort_order=22,
+        legend=LayerLegend(
+            title="Sempadan Sungai (RTRW 2025)",
+            items=[
+                LegendItem(
+                    label="Zona Sempadan Sungai · K09B (7.202 ha)",
+                    color="#0D9488",
+                    swatch="fill",
+                ),
+            ],
+        ),
+    ),
+    MapLayerOut(
         id="layer-dem-glo30",
         slug="karawang-dem-glo30",
         name="DEM Elevasi (Copernicus GLO-30)",

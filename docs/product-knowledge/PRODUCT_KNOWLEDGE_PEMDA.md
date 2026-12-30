@@ -1,8 +1,8 @@
 # Product Knowledge — Flood Intelligence Platform untuk Pemerintah Daerah (Pemda)
 
 > **Platform Geospasial Pendukung Keputusan Kerawanan Genangan, Paparan Aset, & Konteks Hidrologi Wilayah**  
-> **Versi Dokumen:** 2.1 (Diperbarui 26 Desember 2026: Sinkron dengan PRD v1.1, Kalibrasi Lokal 10 m `2017-2025`, & Peringkat Desa E1+E2 FR-10)  
-> **Studi Kasus Pilot Berjalan:** Pemerintah Kabupaten Karawang & DAS Citarum *(Status: Hibrida — Data Resmi Pemda/BIG/BPBD + Data Publik Prototype Non-Komersial; lihat Catatan Lisensi & Sunset Gate)*
+> **Versi Dokumen:** 2.3 (Diperbarui 31 Desember 2026: DEMNAS Resmi BIG 8 m + HAND Internal Lolos Sunset Gate ADR-037, Sempadan Sungai RTRW 2025 K09B, SFINCS 2D v2.5.0, & Cuaca Live BMKG 7 Hari)  
+> **Studi Kasus Pilot Berjalan:** Pemerintah Kabupaten Karawang & DAS Citarum *(14/14 dataset aktif: DEMNAS Resmi BIG 8 m, batas 309 desa, 5.674 segmen sungai utuh, Sempadan Sungai RTRW 2025 K09B, 301 kejadian BPBD, arsip Sentinel-1 9 tahun, CHIRPS 10 tahun, dan SFINCS 2D)*
 
 ---
 
@@ -17,7 +17,7 @@ Pemerintah Daerah (khususnya **BPBD, Bappeda, Dinas PUPR, Dinas Pertanian, Dinke
 **Flood Intelligence Platform** hadir sebagai **sistem pendukung keputusan (*decision support system*) berbasis bukti geospasial** yang **dirancang khusus untuk tata kelola Pemda**:
 
 - **Wilayah Dapat Di-Custom (*Config-Driven Multi-Wilayah*):** Satu mesin platform yang sama dapat dikonfigurasi untuk **Kabupaten, Kota, Provinsi, maupun Kawasan DAS/Lokal tertentu** (CRS UTM lokal, datum vertikal `EGM2008`, zona waktu WIB/WITA/WIT, hierarki kelurahan/desa, serta profil ancaman banjir daerah).
-- **Berbasis Bukti Transparan (E1 + E2 + E3):** Setiap poligon titik rawan menggabungkan bukti observasi satelit (**E1**), laporan kejadian lapangan berpresisi lokasi (**E2**, mis. arsip resmi BPBD), dan indikator topografi/sungai (**E3**, menggunakan **FABDEM 30 m Bare-Earth DTM** pada prototipe dan siap naik ke **DEMNAS BIG ±8 m**) disertai kalimat alasan yang dapat diaudit.
+- **Berbasis Bukti Transparan (E1 + E2 + E3):** Setiap poligon titik rawan menggabungkan bukti observasi satelit (**E1**, arsip 9 tahun Sentinel-1 `2017-2025`), laporan kejadian lapangan berpresisi lokasi (**E2**, arsip resmi BPBD), dan indikator topografi/sempadan (**E3**, menggunakan **DEMNAS Resmi BIG 8 m `Float32` + HAND Internal** serta zona resmi **Sempadan Sungai RTRW 2025 `K09B`**) disertai kalimat alasan yang dapat diaudit.
 - **Anti-Bias Sawah & Hitung Ganda:** Memisahkan sawah irigasi (`KP2B/LP2B` RTRW 2025) dan tambak secara default dari permukiman, serta menghitung paparan bangunan, penduduk, dan fasilitas kritis bebas hitung ganda (`ST_Union` pada CRS metrik resmi daerah).
 - **Operasional Verifikasi & Audit End-to-End:** Mendukung **CRUD & verifikasi fasilitas penting** (satuan & massal), **pencatatan & verifikasi kejadian banjir (E2)** dengan pembaruan bukti hotspot otomatis, **Replay Historis banjir & hujan di peta (FR-17 Tingkat B)**, ekspor **CSV & GeoJSON**, serta **preservasi `manual_override` (ADR-038)** agar kerja verifikasi lapangan petugas tidak pernah tertimpa saat impor ulang data resmi.
 - **Kejujuran Data (*Truthful UI*):** Bila suatu data instansi (mis. pos muka air sungai/waduk atau model hidrodinamika 2D) belum tersedia, platform menampilkannya secara jujur (*"Data belum tersedia"*) beserta kebutuhan datanya — tidak pernah mengarang angka fiktif.
@@ -66,9 +66,9 @@ Mengikuti [Panduan Adaptasi Wilayah](../REGIONAL_ADAPTATION.md), **kode inti pla
 
 ---
 
-## 4. Tur Fitur Lengkap & Status Data Aktual *(Pilot Kabupaten Karawang, 26 Desember 2026)*
+## 4. Tur Fitur Lengkap & Status Data Aktual *(Pilot Kabupaten Karawang, 31 Desember 2026)*
 
-Pilot Kabupaten Karawang saat ini mengintegrasikan **12 dataset aktif** (`17` layer peta aktif), memadukan **data resmi Pemda, BIG, dan BPBD** (batas 309 desa, `5.674` segmen sungai/irigasi/drainase, `301` kejadian banjir terverifikasi BPBD, konteks lahan RTRW 2025, `65` fasilitas Pemda/BPBD) dengan **data satelit dan publik** (Sentinel-1 Dual-Pol `VV+VH` 10 m arsip penuh `2017-2025` sebanyak `1.123` scene terkalibrasi lokal, CHIRPS V3 `2017-2026` sebanyak `434.520` baris harian, FABDEM 30 m Bare-Earth DTM, Open Buildings v3, WorldPop 100 m, dan `1.903` fasilitas OSM dalam antrean verifikasi).
+Pilot Kabupaten Karawang saat ini mengintegrasikan **14/14 dataset aktif**, memadukan **data resmi Pemda, BIG, dan BPBD** (10/10 lembar **DEMNAS Resmi BIG v1.0 8 m `Float32` + HAND Internal**, batas 309 desa, `5.674` segmen sungai/irigasi/drainase utuh tanpa pemotongan, **Sempadan Sungai RTRW 2025 `K09B` sebanyak `1.296` poligon / `7.202 ha`**, `301` kejadian banjir terverifikasi BPBD, konteks lahan sawah KP2B & tambak RTRW 2025, `65` fasilitas Pemda/BPBD) dengan **data satelit, cuaca live, dan pemodelan 2D** (Sentinel-1 Dual-Pol `VV+VH` 10 m arsip penuh `2017-2025` sebanyak `1.123` scene terkalibrasi lokal, CHIRPS V3 `2017-2026` sebanyak `434.520` baris harian, prakiraan cuaca live 7 hari BMKG + Open-Meteo, simulasi 2D/3D Deltares SFINCS v2.5.0 pada `235.861` sel aktif, Open Buildings v3, WorldPop 100 m, dan `1.903` fasilitas OSM dalam antrean verifikasi).
 
 ### 4.1 Dashboard Ringkasan Eksekutif (`/overview`)
 
@@ -90,9 +90,9 @@ Menampilkan batas resmi Kabupaten, 30 Kecamatan, dan 309 Desa bersamaan dengan *
 
 ---
 
-### 4.3 Visualisasi Terrain 3D *Bare-Earth* & Bangunan Terdampak (`/map` Mode 3D — FR-17 Tingkat A)
+### 4.3 Visualisasi Terrain 3D DEMNAS Resmi BIG 8 m & Simulasi 2D/3D SFINCS (`/map` & `/scenarios`)
 
-Memvisualisasikan relief topografi 3D langsung dari **FABDEM 30 m Bare-Earth DTM** (`float32`, bangunan & tajuk pohon telah dihilangkan — rata-rata `-1,182 m` lebih akurat dari GLO-30 DSM, menurunkan bias kemiringan rata-rata hotspot sebesar `40,8%` dari `1,036°` ke `0,613°`), disajikan melalui TiTiler Terrarium. Siap naik langsung ke **DEMNAS resmi BIG (`Float32`, ±8 m)** atau **LiDAR Pemda**. Dilengkapi preset kamera kawasan strategis, faktor *terrain exaggeration*, ekstrusi bangunan 3D MVT (`Z ≥ 13`, berlabel tinggi default indikatif `4,5 m` non-LiDAR), serta *fallback* otomatis ke 2D pada perangkat dengan WebGL terbatas.
+Memvisualisasikan relief topografi 3D langsung dari **DEMNAS Resmi BIG v1.0 (`Float32`, 8 m, `EGM2008`)** beserta perhitungan **HAND Internal** dari jaringan sungai resmi `D-09` (menutup 100% *Sunset Gate* lisensi non-komersial ADR-037 tanpa bergantung pada FABDEM maupun MERIT Hydro), disajikan melalui TiTiler Terrarium. Pada modul **`/scenarios` (FR-17 Tingkat C)**, solver perairan dangkal 2D **Deltares SFINCS v2.5.0** berjalan pada `235.861` sel aktif (grid 100 m, 96 jam kejadian Feb 2023) dengan ekstraksi *thalweg* 8 m, penembusan dek jembatan, dan eksklusi tambak permanen `D-15`, menghasilkan estimasi `17.011 ha` genangan daratan `> 0,10 m` (`14.947 ha > 0,50 m`, puncak kecepatan `3,30 m/s`, `80` desa terdampak, dengan titik terdalam Desa Medankarya `2,44 m`) dan tetap berstatus jujur **non-operasional / belum terkalibrasi** sampai data debit resmi BBWS (`D-11`/`D-20`) dan penampang tanggul (`D-21`) masuk.
 
 ![Visualisasi 3D Terrain dan Ekstrusi Bangunan pada Poligon Titik Rawan](assets/03-map-3d-hotspot-buildings.png)
 
@@ -157,9 +157,9 @@ Platform dibangun dengan arsitektur **irisan vertikal siap tumbuh** sesuai [PRD 
 
 ## 6. Tata Kelola Lisensi (*Sunset Gate* ADR-037), Keamanan, & Kedaulatan Data
 
-1. **Peralihan dari Data Prototype ke Data Resmi & *Sunset Gate* Lisensi (ADR-037):**
-   - Pilot Karawang saat ini sudah mengintegrasikan data resmi Pemda/BIG/BPBD (`D-01`, `D-09`, `D-10`, `D-14`, `D-15`, `D-18` parsial), namun masih menggunakan komponen prototipe non-komersial **FABDEM 30 m (`CC-BY-NC-SA 4.0`)** dan **MERIT Hydro HAND 90 m (`CC-BY-NC 4.0`)** serta sumber publik (HydroBASINS, Open Buildings v3, WorldPop, sebagian faskes/sekolah OSM).
-   - **Syarat wajib sebelum rilis produksi / kontrak komersial Pemda:** `FABDEM` dan `MERIT Hydro` **wajib diganti** dengan **DEMNAS resmi BIG (`Float32`, ±8 m)** atau **LiDAR daerah** beserta perhitungan HAND internal. Lihat daftar permintaan resmi pada [PERMINTAAN_DATA_PEMDA.md](PERMINTAAN_DATA_PEMDA.md).
+1. **Peralihan dari Data Prototype ke Data Resmi & *Sunset Gate* Lisensi (ADR-037 — TERTUTUP PADA PILOT KARAWANG):**
+   - Pilot Karawang telah mengintegrasikan seluruh data resmi inti (`D-01` batas 309 desa, `D-03` **10/10 lembar DEMNAS Resmi BIG 8 m `Float32` + HAND Internal**, `D-09` 5.674 segmen sungai + **Sempadan Sungai RTRW 2025 `K09B`**, `D-10` 301 kejadian BPBD, `D-14`/`D-15` sawah KP2B & tambak RTRW, `D-18` parsial). Komponen non-komersial **FABDEM 30 m (`CC-BY-NC-SA 4.0`)** dan **MERIT Hydro HAND 90 m (`CC-BY-NC 4.0`)** telah **resmi diganti 100%** sehingga gerbang lisensi ADR-037 untuk Karawang telah terpenuhi.
+   - **Tahap validasi operasional berikutnya:** Melengkapi data resmi instansi yang tersisa (batas DAS KLHK `D-02`, pelengkap BPBD 2020-2021 `D-10`, TMA 5 simpul BBWS/PJT II `D-11`, penakar hujan BMKG `D-12`, faskes Dinkes/Disdik `D-18`, serta penampang tanggul `D-21` untuk kalibrasi SFINCS 2D). Lihat daftar permintaan resmi pada [PERMINTAAN_DATA_PEMDA.md](PERMINTAAN_DATA_PEMDA.md).
 2. **Keamanan, Audit, & Preservasi Kerja Lapangan (ADR-038):**
    - Autentikasi berbasis sesi terenkripsi (*cookie HttpOnly* + proteksi CSRF), kata sandi `Argon2id`, kontrol akses 4 peran (`admin`, `analyst`, `operator`, `viewer`), tabel review & `audit_logs` permanen (*append-only*), serta perlindungan `manual_override` saat re-import data resmi.
    - Seluruh dataset daerah default terkunci `visibility=internal` dan dapat dipasang 100% *on-premise* di infrastruktur server Diskominfo milik Pemda.

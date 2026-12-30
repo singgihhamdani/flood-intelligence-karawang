@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { RainfallChart } from "@/features/rainfall/rainfall-chart";
+import { WeatherForecastPanel } from "@/features/rainfall/weather-forecast-panel";
 import { useRainfallCompare, useRainfallTimeseries, useRainfallZones } from "@/lib/api/queries";
 import { formatNumberId } from "@/lib/format";
 
@@ -27,7 +28,8 @@ const PRESET_WINDOWS: Array<{ label: string; days: number }> = [
   { label: "90 Hari", days: 90 },
   { label: "180 Hari", days: 180 },
   { label: "1 Tahun", days: 365 },
-  { label: "Arsip 3 Tahun", days: 1095 },
+  { label: "3 Tahun", days: 1095 },
+  { label: "Arsip Penuh (2017+)", days: 4000 },
 ];
 
 export function RainfallPageClient() {
@@ -125,6 +127,9 @@ export function RainfallPageClient() {
         }
       />
 
+      {/* Real-time 7-Day Weather & Rainfall Forecast (Official BMKG + Open-Meteo) */}
+      <WeatherForecastPanel />
+
       {/* Reservoir Moderation Notice */}
       <div className="flex items-start gap-2.5 rounded-lg border border-warning/40 bg-warning/5 px-3.5 py-2.5 text-xs text-foreground">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
@@ -151,9 +156,9 @@ export function RainfallPageClient() {
           requiredData="Hasil Notebook N3 (CHIRPS harian per sub-DAS & kecamatan, PD-05) melalui CLI import-rainfall."
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-12">
+        <div className="grid gap-4 lg:grid-cols-12 lg:items-start">
           {/* Left Zone Picker */}
-          <Card className="lg:col-span-4">
+          <Card className="flex flex-col lg:sticky lg:top-4 lg:col-span-4">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm">Pilih Zona Pengamatan</CardTitle>
               <div className="mt-2 grid grid-cols-2 gap-1 rounded-md bg-surface p-1">
@@ -161,7 +166,7 @@ export function RainfallPageClient() {
                   type="button"
                   aria-pressed={zoneKind === "hydrological_unit"}
                   onClick={() => handleZoneKindSwitch("hydrological_unit")}
-                  className={`rounded px-2 py-1 text-xs font-medium tabular-nums transition-colors ${
+                  className={`cursor-pointer rounded px-2 py-1 text-xs font-medium tabular-nums transition-colors ${
                     zoneKind === "hydrological_unit"
                       ? "bg-background text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -173,7 +178,7 @@ export function RainfallPageClient() {
                   type="button"
                   aria-pressed={zoneKind === "administrative_area"}
                   onClick={() => handleZoneKindSwitch("administrative_area")}
-                  className={`rounded px-2 py-1 text-xs font-medium tabular-nums transition-colors ${
+                  className={`cursor-pointer rounded px-2 py-1 text-xs font-medium tabular-nums transition-colors ${
                     zoneKind === "administrative_area"
                       ? "bg-background text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -184,7 +189,7 @@ export function RainfallPageClient() {
               </div>
             </CardHeader>
 
-            <CardContent className="max-h-[540px] space-y-1.5 overflow-y-auto pt-0">
+            <CardContent className="max-h-[540px] space-y-1.5 overflow-y-auto pb-4 pt-0 lg:max-h-[700px]">
               {activeList.map((z) => {
                 const selected = z.zone_id === effectiveZoneId;
                 const roleColor = ROLE_BADGE_COLORS[z.role ?? ""] ?? "#64748B";
@@ -194,7 +199,7 @@ export function RainfallPageClient() {
                     type="button"
                     aria-pressed={selected}
                     onClick={() => setSelectedZoneId(z.zone_id)}
-                    className={`w-full rounded-md border p-2.5 text-left transition-colors ${
+                    className={`w-full cursor-pointer rounded-md border p-2.5 text-left transition-colors ${
                       selected
                         ? "border-primary bg-primary/[0.05] ring-1 ring-primary/25"
                         : "border-border/70 bg-background hover:bg-surface/60"
@@ -442,11 +447,11 @@ export function RainfallPageClient() {
       )}
 
       <SourceFootnote
-        source="UCSB Climate Hazards Center — CHIRPS V3 Daily SAT (PD-05) dipetakan ke HydroBASINS L8 (PD-02) & batas kecamatan HDX (PD-01)."
+        source="UCSB Climate Hazards Center: CHIRPS V3 Daily SAT (D-04) dipetakan ke HydroBASINS L8 (D-02) & batas kecamatan resmi Pemda Karawang (D-01)."
         period={
           zonesData?.archive_start && zonesData?.archive_end
             ? `${zonesData.archive_start} s.d. ${zonesData.archive_end} (UTC)`
-            : "Arsip 3 tahun"
+            : "Arsip penuh 2017+"
         }
         limitations="Resolusi ±5,5 km tidak menangkap variasi hujan ekstrem lokal antar-desa dan tidak dapat menggantikan observasi pos hujan BMKG atau data debit/muka air BBWS/PJT II."
       />

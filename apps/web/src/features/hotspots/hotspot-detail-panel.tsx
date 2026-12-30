@@ -131,6 +131,16 @@ export function HotspotDetailPanel({ hotspotId }: HotspotDetailPanelProps) {
   const phys = detail.physical_indicators;
   const numVal = (k: string): number | null =>
     typeof phys[k] === "number" ? (phys[k] as number) : null;
+  const demSourceLabel =
+    typeof phys.dem_source === "string" && phys.dem_source.toLowerCase().includes("demnas")
+      ? "Elevasi (DEMNAS 8 m)"
+      : typeof phys.dem_source === "string" && phys.dem_source.toLowerCase().includes("fabdem")
+        ? "Elevasi (FABDEM)"
+        : "Elevasi (DEM)";
+  const inRiverSempadan =
+    typeof phys.in_river_sempadan === "boolean" ? phys.in_river_sempadan : null;
+  const sempadanOverlapPct = numVal("river_sempadan_overlap_pct");
+  const sempadanOverlapHa = numVal("river_sempadan_overlap_ha");
 
   const mapHref = `/map?bbox=${detail.bbox.join(",")}&mode=3d&layers=karawang-admin-boundaries,karawang-inundation-hotspots,karawang-buildings-openbuildings&focusLayer=karawang-inundation-hotspots&focusId=${encodeURIComponent(detail.id)}`;
 
@@ -231,7 +241,7 @@ export function HotspotDetailPanel({ hotspotId }: HotspotDetailPanelProps) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
             <Satellite className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-            <span>Bukti E1 — Arsip Sentinel-1 (3 Tahun)</span>
+            <span>Bukti E1: Arsip Sentinel-1 (2017-2025 · 9 Tahun)</span>
           </div>
           <Badge variant="outline" className="text-[10px]">
             Deskriptif · Bukan probabilitas
@@ -264,42 +274,81 @@ export function HotspotDetailPanel({ hotspotId }: HotspotDetailPanelProps) {
 
       {/* E3 Physical Terrain Indicators */}
       <section className="space-y-2 rounded-md border border-border/70 p-3">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-          <Compass className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          <span>Indikator Fisik E3 (Topografi &amp; Sungai)</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            className="flex items-center gap-1.5 text-xs font-semibold text-foreground"
+            title="Bukti E3 adalah indikator topografi fisik dan zona sempadan sungai untuk membantu menyaring lokasi rawan secara objektif."
+          >
+            <Compass className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            <span>Indikator Fisik E3 (Topografi &amp; Sempadan)</span>
+          </div>
+          <span className="text-[10px] text-muted-foreground">
+            E1: Satelit · E2: Laporan BPBD · E3: Topografi
+          </span>
         </div>
         <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-          <div className="rounded bg-surface/60 p-2">
-            <div className="text-[10px] text-muted-foreground">HAND Rata-rata</div>
+          <div
+            className="rounded bg-surface/60 p-2"
+            title="HAND (Height Above Nearest Drainage): beda tinggi tanah terhadap saluran/sungai terdekat. Makin kecil nilainya, makin mudah tergenang."
+          >
+            <div className="text-[10px] text-muted-foreground underline decoration-dotted underline-offset-2">
+              HAND Rata-rata
+            </div>
             <div className="font-semibold text-foreground tabular-nums">
               {numVal("hand_mean_m") !== null
                 ? `${formatNumberId(numVal("hand_mean_m"), 2)} m`
                 : "—"}
             </div>
+            <div className="text-[10px] text-muted-foreground">Tinggi dari saluran</div>
           </div>
-          <div className="rounded bg-surface/60 p-2">
-            <div className="text-[10px] text-muted-foreground">Elevasi (GLO-30)</div>
+          <div
+            className="rounded bg-surface/60 p-2"
+            title="Tinggi permukaan tanah rata-rata terhadap datum vertikal EGM2008 dari DEMNAS Resmi BIG 8 m."
+          >
+            <div className="text-[10px] text-muted-foreground">{demSourceLabel}</div>
             <div className="font-semibold text-foreground tabular-nums">
               {numVal("dem_mean_m") !== null
                 ? `${formatNumberId(numVal("dem_mean_m"), 1)} mdpl`
                 : "—"}
             </div>
+            <div className="text-[10px] text-muted-foreground">Datum EGM2008</div>
           </div>
-          <div className="rounded bg-surface/60 p-2">
-            <div className="text-[10px] text-muted-foreground">Lereng</div>
+          <div
+            className="rounded bg-surface/60 p-2"
+            title="Kemiringan lereng permukaan tanah (derajat) setelah penapisan bare-earth untuk meredam tepi atap bangunan."
+          >
+            <div className="text-[10px] text-muted-foreground underline decoration-dotted underline-offset-2">
+              Lereng
+            </div>
             <div className="font-semibold text-foreground tabular-nums">
               {numVal("slope_mean_deg") !== null
                 ? `${formatNumberId(numVal("slope_mean_deg"), 1)}°`
                 : "—"}
             </div>
+            <div className="text-[10px] text-muted-foreground">Kemiringan tanah</div>
           </div>
           <div className="rounded bg-surface/60 p-2">
-            <div className="text-[10px] text-muted-foreground">Jarak Min. Sungai</div>
-            <div className="font-semibold text-foreground tabular-nums">
-              {numVal("distance_to_river_min_m") !== null
-                ? `${formatNumberId(numVal("distance_to_river_min_m"), 0)} m`
-                : "—"}
-            </div>
+            <div className="text-[10px] text-muted-foreground">Sempadan Sungai (RTRW)</div>
+            {inRiverSempadan === true ? (
+              <>
+                <div className="font-semibold text-teal-700 dark:text-teal-400">
+                  Dalam Sempadan
+                </div>
+                <div className="text-[10px] text-muted-foreground tabular-nums">
+                  {sempadanOverlapPct !== null ? `${formatNumberId(sempadanOverlapPct, 1)}%` : "Ya"}
+                  {sempadanOverlapHa !== null
+                    ? ` (${formatNumberId(sempadanOverlapHa, 2)} ha · K09B)`
+                    : " · K09B"}
+                </div>
+              </>
+            ) : inRiverSempadan === false ? (
+              <>
+                <div className="font-semibold text-foreground">Di luar sempadan</div>
+                <div className="text-[10px] text-muted-foreground">RTRW 2025 · K09B</div>
+              </>
+            ) : (
+              <div className="font-semibold text-foreground">—</div>
+            )}
           </div>
         </div>
       </section>

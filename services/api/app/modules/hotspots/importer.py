@@ -143,10 +143,14 @@ def _open_local_n2_rasters(
 ) -> dict[str, tuple[UUID, rasterio.DatasetReader]]:
     """Open live N2 terrain/E3 COGs from storage if available in the catalog."""
     desired_keys = {
+        "dem_demnas_detection_8m_32748": "dem",
         "dem_fabdem_detection_30m_32748": "dem",
         "dem_glo30_detection_30m_32748": "dem",
+        "hand_demnas_detection_8m_32748": "hand",
         "hand_merit_detection_90m_32748": "hand",
+        "slope_deg_detection_8m_32748": "slope",
         "slope_deg_detection_30m_32748": "slope",
+        "local_rel_elev_detection_8m_32748": "local_rel_elev",
         "local_rel_elev_detection_30m_32748": "local_rel_elev",
         "dist_river_detection_30m_32748": "dist_river",
     }
@@ -164,11 +168,17 @@ def _open_local_n2_rasters(
         .scalars()
         .all()
     )
-    # Prefer FABDEM bare-earth DTM over GLO-30 when both exist as current assets.
-    assets_sorted = sorted(
-        assets,
-        key=lambda a: 0 if a.asset_key == "dem_fabdem_detection_30m_32748" else 1,
-    )
+
+    def _priority(a: DataAsset) -> int:
+        k = a.asset_key.lower()
+        if "demnas" in k or "_8m_" in k:
+            return 0
+        if "fabdem" in k:
+            return 1
+        return 2
+
+    # Prefer official BIG DEMNAS 8 m + internal HAND over FABDEM/GLO-30/MERIT.
+    assets_sorted = sorted(assets, key=_priority)
     opened: dict[str, tuple[UUID, rasterio.DatasetReader]] = {}
     for asset in assets_sorted:
         if not asset.storage_uri:
@@ -698,7 +708,7 @@ def import_inundation_hotspots(
             source_config={
                 "endpoint": (
                     "/api/v1/hotspots?format=geojson&within_region=true"
-                    "&land_context=settlement_and_mixed&limit=1000"
+                    "&land_context=settlement_and_mixed&limit=5000"
                 ),
                 "geometry_type": "polygon",
             },
@@ -824,11 +834,13 @@ def re_enrich_hotspots_physical_e3(
         if "dem" in n2_rasters
         else None
     )
-    dem_source = (
-        "FABDEM 30 m Bare-Earth DTM"
-        if dem_asset is not None and "fabdem" in dem_asset.asset_key.lower()
-        else "Copernicus GLO-30"
-    )
+    dem_key = dem_asset.asset_key.lower() if dem_asset is not None else ""
+    if "demnas" in dem_key:
+        dem_source = "DEMNAS Resmi BIG 8 m (EGM2008)"
+    elif "fabdem" in dem_key:
+        dem_source = "FABDEM 30 m Bare-Earth DTM"
+    else:
+        dem_source = "Copernicus GLO-30"
 
     job = start_job(
         db,
@@ -945,6 +957,12 @@ def re_enrich_hotspots_physical_e3(
                 "dem_source": dem_source,
                 "e3_enriched_at": now_iso,
             }
+            in_sempadan = (
+                bool(new_phys["in_river_sempadan"])
+                if isinstance(new_phys.get("in_river_sempadan"), bool)
+                else None
+            )
+            sempadan_pct = _safe_float(new_phys.get("river_sempadan_overlap_pct"))
             hs.physical_indicators = new_phys
             hs.explanation = build_hotspot_explanation(
                 evidence_class=hs.evidence_class,
@@ -958,6 +976,9 @@ def re_enrich_hotspots_physical_e3(
                 distance_to_river_min_m=dist_river_min,
                 flags=list(hs.flags or []),
                 review_status=hs.review_status,
+                in_river_sempadan=in_sempadan,
+                river_sempadan_overlap_pct=sempadan_pct,
+                dem_source=dem_source,
             )
             hs.updated_at = utc_now()
             updated_count += 1

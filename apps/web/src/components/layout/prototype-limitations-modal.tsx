@@ -77,7 +77,7 @@ export function PrototypeLimitationsModal({ open, onClose }: PrototypeLimitation
               <ul className="list-disc space-y-1 pl-4 text-[11px] text-muted-foreground">
                 <li>
                   Indikasi lokasi yang berulang kali menunjukkan sinyal anomali permukaan air pada
-                  arsip radar satelit Sentinel-1 (3 tahun, 2023–2026) dibanding kondisi musiman
+                  arsip radar satelit Sentinel-1 (9 tahun, 2017-2025) dibanding kondisi musiman
                   normalnya.
                 </li>
                 <li>

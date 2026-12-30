@@ -1380,7 +1380,38 @@ def _infer_external_dataset_meta(verified: VerifiedManifest) -> dict[str, Any]:
             "citation": citation,
             "units": None,
         }
-    if "dem-glo30" in slug or "dem-fabdem" in slug:
+    if "dem-glo30" in slug or "dem-fabdem" in slug or "dem-demnas" in slug:
+        is_demnas = any(
+            isinstance(c, dict)
+            and (
+                "demnas" in str(c.get("collection_id", "")).lower()
+                or "demnas" in str(c.get("name", "")).lower()
+            )
+            for c in cols
+        )
+        if is_demnas:
+            return {
+                "name": "DEMNAS Resmi BIG (±8 m, Float32), Turunan Topografi & HAND Internal",
+                "description": (
+                    "Mosaik 10 lembar resmi DEMNAS BIG v1.0 Float32 (~8,35 m, EGM2008) pada "
+                    "EPSG:32748: DEM elevasi 8 m, kemiringan lereng, hillshade, elevasi relatif "
+                    "lokal 500 m, dan HAND internal berbasis jaringan sungai RBI/DPUPR (D-09)."
+                ),
+                "provider": (
+                    "Badan Informasi Geospasial (BIG — DEMNAS v1.0) & Olahan Internal (D-09)"
+                ),
+                "source_reference": source_ref,
+                "data_type": "raster",
+                "layer_group": "elevation_terrain",
+                "analysis_type": "terrain",
+                "resolution_note": (
+                    "DEMNAS BIG ±8 m (Float32, EGM2008) & HAND Internal 8 m (EPSG:32748)"
+                ),
+                "temporal_resolution": "static",
+                "license": license_text,
+                "citation": citation,
+                "units": "m / deg",
+            }
         is_fabdem = any(
             isinstance(c, dict)
             and (
@@ -1395,7 +1426,7 @@ def _infer_external_dataset_meta(verified: VerifiedManifest) -> dict[str, Any]:
                 "description": (
                     "Kumpulan COG EPSG:32748 berbasis FABDEM bare-earth DTM 30 m (float32, "
                     "bangunan & kanopi dihilangkan): DEM elevasi, kemiringan lereng, hillshade, "
-                    "elevasi relatif lokal 500 m, jarak sungai RBI/DPUPR, dan HAND MERIT 90 m."
+                    "elevasi relatif lokal 500 m, dan HAND MERIT 90 m."
                 ),
                 "provider": "University of Bristol / Fathom (FABDEM 30 m) & MERIT Hydro v1.0.1",
                 "source_reference": source_ref,
@@ -1577,15 +1608,41 @@ def _register_n2_raster_layers(
     asset_by_filename: dict[str, DataAsset],
     actor_user_id: UUID | None,
 ) -> list[str]:
-    """Register live TiTiler COG layers for N2 DEM (FABDEM/GLO-30), HAND, Slope, and Hillshade."""
-    is_fabdem = "dem_fabdem_detection_30m_32748.tif" in asset_by_filename
-    dem_filename = (
-        "dem_fabdem_detection_30m_32748.tif"
-        if is_fabdem
-        else "dem_glo30_detection_30m_32748.tif"
+    """Register live TiTiler COG layers for N2 DEM (DEMNAS/FABDEM/GLO-30), HAND, Slope."""
+    is_demnas = "dem_demnas_detection_8m_32748.tif" in asset_by_filename
+    is_fabdem = not is_demnas and "dem_fabdem_detection_30m_32748.tif" in asset_by_filename
+
+    if is_demnas:
+        dem_filename = "dem_demnas_detection_8m_32748.tif"
+        dem_label = "DEMNAS Resmi BIG 8 m"
+        deriv_label = "DEMNAS 8 m"
+        slope_filename = "slope_deg_detection_8m_32748.tif"
+        hillshade_filename = "hillshade_detection_8m_32748.tif"
+    elif is_fabdem:
+        dem_filename = "dem_fabdem_detection_30m_32748.tif"
+        dem_label = "FABDEM 30 m Bare-Earth"
+        deriv_label = "FABDEM 30 m"
+        slope_filename = "slope_deg_detection_30m_32748.tif"
+        hillshade_filename = "hillshade_detection_30m_32748.tif"
+    else:
+        dem_filename = "dem_glo30_detection_30m_32748.tif"
+        dem_label = "Copernicus GLO-30"
+        deriv_label = "GLO-30"
+        slope_filename = "slope_deg_detection_30m_32748.tif"
+        hillshade_filename = "hillshade_detection_30m_32748.tif"
+
+    is_internal_hand = "hand_demnas_detection_8m_32748.tif" in asset_by_filename
+    hand_filename = (
+        "hand_demnas_detection_8m_32748.tif"
+        if is_internal_hand
+        else "hand_merit_detection_90m_32748.tif"
     )
-    dem_label = "FABDEM 30 m Bare-Earth" if is_fabdem else "Copernicus GLO-30"
-    deriv_label = "FABDEM 30 m" if is_fabdem else "GLO-30"
+    hand_name = (
+        "HAND — Tinggi Relatif terhadap Drainase (Internal DEMNAS 8 m)"
+        if is_internal_hand
+        else "HAND — Tinggi Relatif terhadap Drainase (MERIT Hydro)"
+    )
+    hand_legend_title = "HAND Internal (DEMNAS 8 m)" if is_internal_hand else "HAND (MERIT Hydro)"
 
     specs: list[dict[str, Any]] = [
         {
@@ -1612,15 +1669,15 @@ def _register_n2_raster_layers(
             },
         },
         {
-            "filename": "hand_merit_detection_90m_32748.tif",
+            "filename": hand_filename,
             "slug": "karawang-hand-merit",
-            "name": "HAND — Tinggi Relatif terhadap Drainase (MERIT Hydro)",
+            "name": hand_name,
             "rescale": "0,10",
             "colormap": "blues_r",
             "opacity": 0.7,
             "sort_order": 31,
             "legend": {
-                "title": "HAND (MERIT Hydro)",
+                "title": hand_legend_title,
                 "unit": "m",
                 "items": [
                     {
@@ -1634,7 +1691,7 @@ def _register_n2_raster_layers(
             },
         },
         {
-            "filename": "slope_deg_detection_30m_32748.tif",
+            "filename": slope_filename,
             "slug": "karawang-slope-glo30",
             "name": f"Kemiringan Lereng (Turunan {deriv_label})",
             "rescale": "0,25",
@@ -1656,7 +1713,7 @@ def _register_n2_raster_layers(
             },
         },
         {
-            "filename": "hillshade_detection_30m_32748.tif",
+            "filename": hillshade_filename,
             "slug": "karawang-hillshade-glo30",
             "name": f"Hillshade Relief (Turunan {deriv_label})",
             "rescale": "1,255",
@@ -1668,28 +1725,6 @@ def _register_n2_raster_layers(
                 "items": [
                     {"label": "Bayangan lereng", "color": "#475569", "swatch": "fill"},
                     {"label": "Permukaan terang", "color": "#E2E8F0", "swatch": "fill"},
-                ],
-            },
-        },
-        {
-            "filename": "dist_river_detection_30m_32748.tif",
-            "slug": "karawang-dist-river-30m",
-            "name": "Jarak ke Sungai & Saluran (Indikator E3)",
-            "rescale": "0,2000",
-            "colormap": "blues_r",
-            "opacity": 0.68,
-            "sort_order": 34,
-            "legend": {
-                "title": "Jarak ke Sungai",
-                "unit": "m",
-                "items": [
-                    {
-                        "label": "0–200 m (sangat dekat badan air)",
-                        "color": "#1E3A8A",
-                        "swatch": "fill",
-                    },
-                    {"label": "200–750 m (dekat)", "color": "#3B82F6", "swatch": "fill"},
-                    {"label": "> 750 m (relatif jauh)", "color": "#E2E8F0", "swatch": "fill"},
                 ],
             },
         },

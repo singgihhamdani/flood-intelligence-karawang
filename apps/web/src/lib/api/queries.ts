@@ -38,6 +38,8 @@ import type {
   UserSummaryItem,
   UserUpdatePayload,
   VillageRankingItem,
+  WeatherForecastData,
+  WeatherOverviewSummaryData,
 } from "@/lib/api/types";
 
 export function useCurrentUser() {
@@ -681,5 +683,30 @@ export function useScenarioPointQuery(
     enabled: Boolean(slug && point),
     staleTime: 15 * 1000,
     retry: false,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Real-time 7-day Weather & Rainfall Forecast (Official BMKG + Open-Meteo)
+// ---------------------------------------------------------------------------
+
+export function useWeatherForecast(stationId: string) {
+  return useQuery<WeatherForecastData>({
+    queryKey: ["rainfall", "forecast", stationId],
+    queryFn: () =>
+      apiFetch<WeatherForecastData>(
+        `/api/v1/rainfall/forecast?station=${encodeURIComponent(stationId)}`,
+      ),
+    staleTime: 10 * 60 * 1000,
+    retry: 1,
+  });
+}
+
+export function useWeatherForecastSummary() {
+  return useQuery<WeatherOverviewSummaryData>({
+    queryKey: ["rainfall", "forecast", "summary"],
+    queryFn: () => apiFetch<WeatherOverviewSummaryData>("/api/v1/rainfall/forecast/summary"),
+    staleTime: 10 * 60 * 1000,
+    retry: 1,
   });
 }

@@ -101,6 +101,9 @@ def _recompute_hotspot_evidence_state(db: Session, hotspot: InundationHotspot) -
         has_physical_e3=has_e3,
         review_status=hotspot.review_status,
     )
+    in_semp_raw = phys.get("in_river_sempadan")
+    semp_pct_raw = phys.get("river_sempadan_overlap_pct")
+    dem_src_raw = phys.get("dem_source")
     hotspot.reported_event_count = reported_count
     hotspot.evidence_class = new_class
     hotspot.explanation = build_hotspot_explanation(
@@ -115,6 +118,11 @@ def _recompute_hotspot_evidence_state(db: Session, hotspot: InundationHotspot) -
         distance_to_river_min_m=float(dist_river) if dist_river is not None else None,
         flags=list(hotspot.flags or []),
         review_status=hotspot.review_status,
+        in_river_sempadan=in_semp_raw if isinstance(in_semp_raw, bool) else None,
+        river_sempadan_overlap_pct=(
+            float(semp_pct_raw) if isinstance(semp_pct_raw, (int, float)) else None
+        ),
+        dem_source=str(dem_src_raw) if isinstance(dem_src_raw, str) else None,
     )
     db.flush()
     return new_class == "confirmed"

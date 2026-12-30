@@ -602,8 +602,13 @@ export function ScenariosPageClient() {
                     </dd>
                   </div>
                   {pointQuery.data.depth_velocity_product !== null && (
-                    <div className="col-span-2 pt-1">
-                      <dt className="text-slate-500">Indeks arus (h × v)</dt>
+                    <div
+                      className="col-span-2 pt-1"
+                      title="Perkalian kedalaman (m) dan kecepatan arus (m/dtk) untuk menilai risiko orang atau kendaraan terbawa arus."
+                    >
+                      <dt className="text-slate-500 underline decoration-dotted underline-offset-2">
+                        Indeks bahaya arus (h × v)
+                      </dt>
                       <dd className="mt-0.5 font-semibold tabular-nums text-slate-800">
                         {formatNumberId(pointQuery.data.depth_velocity_product, 2)} m²/s · Datum{" "}
                         {pointQuery.data.vertical_datum}
@@ -634,14 +639,24 @@ export function ScenariosPageClient() {
               </p>
 
               <dl className="mt-3 divide-y divide-slate-100 text-xs">
-                <div className="flex items-center justify-between py-2">
-                  <dt className="text-slate-600">Kedalaman maksimum</dt>
+                <div
+                  className="flex items-center justify-between py-2"
+                  title="Kedalaman air tertinggi pada sel daratan simulasi (termasuk cekungan alur sungai lokal)."
+                >
+                  <dt className="text-slate-600 underline decoration-dotted underline-offset-2">
+                    Kedalaman maksimum
+                  </dt>
                   <dd className="font-semibold tabular-nums text-slate-900">
                     {formatDepthMeters(stats.max_depth_m)}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between py-2">
-                  <dt className="text-slate-600">Persentil ke-95 (p95)</dt>
+                <div
+                  className="flex items-center justify-between py-2"
+                  title="Batas kedalaman 95% area tergenang (mengabaikan 5% titik alur terdalam agar gambaran banjir permukiman lebih representatif)."
+                >
+                  <dt className="text-slate-600 underline decoration-dotted underline-offset-2">
+                    Persentil ke-95 (p95)
+                  </dt>
                   <dd className="font-semibold tabular-nums text-slate-900">
                     {formatDepthMeters(stats.p95_depth_m)}
                   </dd>

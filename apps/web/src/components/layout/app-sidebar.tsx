@@ -175,57 +175,59 @@ export function AppSidebar({
             ))}
           </div>
 
-          {isCompact ? (
-            isOnLaterRoute && (
-              <div className="border-t border-border/80 pt-2.5">
-                <div className="space-y-0.5">
-                  {LATER_NAV_ITEMS.filter(
-                    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
-                  ).map((item) => (
-                    <SidebarLink
-                      key={item.href}
-                      item={item}
-                      active
-                      collapsed
-                      onNavigate={isMobile ? onCloseMobile : undefined}
-                    />
-                  ))}
-                </div>
-              </div>
-            )
-          ) : (
+          {isCompact && isOnLaterRoute && (
             <div className="border-t border-border/80 pt-2.5">
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setLaterOpenOverride(!laterExpanded)}
-                  aria-expanded={laterExpanded}
-                  className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
-                >
-                  <span className="tabular-nums">Rencana Lanjutan ({LATER_NAV_ITEMS.length})</span>
-                  {laterExpanded ? (
-                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                </button>
-                {laterExpanded && (
-                  <div className="mt-1 space-y-0.5">
-                    {LATER_NAV_ITEMS.map((item) => (
-                      <SidebarLink
-                        key={item.href}
-                        item={item}
-                        active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
-                        collapsed={false}
-                        onNavigate={isMobile ? onCloseMobile : undefined}
-                      />
-                    ))}
-                  </div>
-                )}
+              <div className="space-y-0.5">
+                {LATER_NAV_ITEMS.filter(
+                  (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
+                ).map((item) => (
+                  <SidebarLink
+                    key={item.href}
+                    item={item}
+                    active
+                    collapsed
+                    onNavigate={isMobile ? onCloseMobile : undefined}
+                  />
+                ))}
               </div>
             </div>
           )}
         </nav>
+
+        {!isCompact && (
+          <div className="shrink-0 border-t border-border/70 bg-surface/40 px-2 py-2">
+            <button
+              type="button"
+              onClick={() => setLaterOpenOverride(!laterExpanded)}
+              aria-expanded={laterExpanded}
+              title="Daftar modul lanjutan yang aktif pada tahap integrasi data operasional (BBWS/PJT II/BMKG)."
+              className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+            >
+              <span className="truncate">Peta Jalan Tahap 2 ({LATER_NAV_ITEMS.length})</span>
+              {laterExpanded ? (
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
+            </button>
+            {laterExpanded && (
+              <div className="mt-1 space-y-0.5">
+                <p className="px-2.5 pb-1 text-[10px] leading-snug text-muted-foreground/85">
+                  Aktif pada tahap produksi setelah integrasi data BBWS/PJT II.
+                </p>
+                {LATER_NAV_ITEMS.map((item) => (
+                  <SidebarLink
+                    key={item.href}
+                    item={item}
+                    active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
+                    collapsed={false}
+                    onNavigate={isMobile ? onCloseMobile : undefined}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {!isMobile && isCompact && (
           <div className="flex justify-center border-t border-border p-2">

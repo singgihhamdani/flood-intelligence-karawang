@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from threading import Lock
 from typing import Any, Literal
 from uuid import UUID
 
@@ -234,6 +235,10 @@ def _resolve_facilities_source_asset_id(db: Session, region_id: UUID) -> UUID:
     return asset.id
 
 
+_RIVERS_GEOJSON_CACHE: dict[tuple[str | None, int, str], dict[str, Any]] = {}
+_RIVERS_GEOJSON_CACHE_LOCK = Lock()
+
+
 @router.get("/rivers")
 def list_rivers(
     river_class: str | None = Query(default=None),
@@ -244,7 +249,7 @@ def list_rivers(
     _principal: AuthenticatedPrincipal | None = Depends(require_internal_read_access),
     db: Session = Depends(get_db),
 ) -> Any:
-    """List OSM rivers & canals as paginated JSON or simplified EPSG:4326 GeoJSON."""
+    """List official/OSM rivers & canals as paginated JSON or simplified EPSG:4326 GeoJSON."""
     filters = ["r.is_current = true"]
     params: dict[str, Any] = {}
     if river_class:
@@ -264,6 +269,27 @@ def list_rivers(
     where_sql = " AND ".join(filters)
 
     if format == "geojson":
+        cache_key: tuple[str | None, int, str] | None = None
+        if parsed_bbox is None:
+            sig_row = (
+                db.execute(
+                    text(
+                        f"SELECT COUNT(*)::int AS cnt, "
+                        f"COALESCE(MAX(r.created_at)::text, '') AS max_ts "
+                        f"FROM public.rivers r WHERE {where_sql}"
+                    ),
+                    params,
+                )
+                .mappings()
+                .first()
+            )
+            if sig_row is not None:
+                cache_key = (river_class, int(sig_row["cnt"]), str(sig_row["max_ts"]))
+                with _RIVERS_GEOJSON_CACHE_LOCK:
+                    cached = _RIVERS_GEOJSON_CACHE.get(cache_key)
+                    if cached is not None:
+                        return cached
+
         sql = text(
             f"""
             SELECT
@@ -273,7 +299,7 @@ def list_rivers(
                 ROUND((r.length_m / 1000.0)::numeric, 2)::double precision AS length_km,
                 r.source_feature_id,
                 r.attributes,
-                ST_AsGeoJSON(ST_SimplifyPreserveTopology(r.geom, 0.00015), 6) AS geom_json
+                ST_AsGeoJSON(ST_SimplifyPreserveTopology(r.geom, 0.00018), 5) AS geom_json
             FROM public.rivers r
             WHERE {where_sql}
             ORDER BY CASE r.river_class
@@ -283,11 +309,10 @@ def list_rivers(
                         ELSE 4
                      END,
                      r.length_m DESC NULLS LAST
-            LIMIT 3000
             """
         )
         rows = db.execute(sql, params).mappings().all()
-        return {
+        payload = {
             "type": "FeatureCollection",
             "features": [
                 {
@@ -311,6 +336,12 @@ def list_rivers(
                 for row in rows
             ],
         }
+        if cache_key is not None:
+            with _RIVERS_GEOJSON_CACHE_LOCK:
+                if len(_RIVERS_GEOJSON_CACHE) > 8:
+                    _RIVERS_GEOJSON_CACHE.clear()
+                _RIVERS_GEOJSON_CACHE[cache_key] = payload
+        return payload
 
     total = int(
         db.execute(

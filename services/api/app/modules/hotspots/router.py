@@ -726,7 +726,7 @@ def list_hotspots(
         default="priority"
     ),
     format: Literal["json", "geojson"] = Query(default="json"),
-    limit: int = Query(default=50, ge=1, le=2000),
+    limit: int = Query(default=50, ge=1, le=5000),
     offset: int = Query(default=0, ge=0),
     _principal: AuthenticatedPrincipal | None = Depends(require_internal_read_access),
     db: Session = Depends(get_db),

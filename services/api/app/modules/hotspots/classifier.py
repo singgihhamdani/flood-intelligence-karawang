@@ -270,6 +270,9 @@ def build_hotspot_explanation(
     distance_to_river_min_m: float | None,
     flags: list[str],
     review_status: str = "unreviewed",
+    in_river_sempadan: bool | None = None,
+    river_sempadan_overlap_pct: float | None = None,
+    dem_source: str | None = None,
 ) -> str:
     """Generate a plain-Indonesian, transparent rationale for a hotspot classification."""
     parts: list[str] = []
@@ -305,10 +308,26 @@ def build_hotspot_explanation(
         e3_bits.append(f"HAND rata-rata {hand_mean_m:.1f} m")
     if slope_mean_deg is not None:
         e3_bits.append(f"lereng {slope_mean_deg:.1f}°")
-    if distance_to_river_min_m is not None:
+    if in_river_sempadan is True:
+        if river_sempadan_overlap_pct is not None:
+            e3_bits.append(
+                f"berada dalam Sempadan Sungai RTRW 2025 (K09B, tumpang-tindih "
+                f"{river_sempadan_overlap_pct:.1f}%)"
+            )
+        else:
+            e3_bits.append("berada dalam Sempadan Sungai RTRW 2025 (K09B)")
+    elif in_river_sempadan is False:
+        e3_bits.append("di luar kawasan Sempadan Sungai RTRW 2025 (K09B)")
+    elif distance_to_river_min_m is not None:
         e3_bits.append(f"jarak minimum ke sungai/saluran {distance_to_river_min_m:.0f} m")
+
     if e3_bits:
-        parts.append(f"Indikator fisik E3: {', '.join(e3_bits)}.")
+        dem_tag = (
+            " (DEMNAS BIG 8 m)"
+            if isinstance(dem_source, str) and "demnas" in dem_source.lower()
+            else ""
+        )
+        parts.append(f"Indikator fisik E3{dem_tag}: {', '.join(e3_bits)}.")
 
     cautions: list[str] = []
     if "cropland_seasonal_flooding_possible" in flags:
@@ -319,7 +338,7 @@ def build_hotspot_explanation(
         cautions.append("kawasan terbangun padat (sensitivitas radar terbatas)")
     if "high_ground_check_roof_or_pond" in flags:
         cautions.append(
-            "HAND > 10 m dan jauh dari sungai — perlu cek potensi pantulan atap datar/kolam"
+            "HAND > 10 m dan jauh dari sungai, perlu cek potensi pantulan atap datar/kolam"
         )
     if cautions:
         parts.append(f"Catatan kehati-hatian: {'; '.join(cautions)}.")

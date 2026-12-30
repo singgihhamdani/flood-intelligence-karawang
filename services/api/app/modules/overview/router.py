@@ -505,18 +505,18 @@ def get_overview(
             prototype_mode=settings.app_env != "production",
             prototype_notice=(
                 "Mode Prototype Hibrida (v1-candidate, unvalidated): menggabungkan data resmi "
-                "Pemkab Karawang, BIG, RTRW 2025, dan BPBD (batas 309 desa, 5.674 segmen "
-                "sungai/irigasi/drainase, konteks sawah/tambak, 301 kejadian banjir) dengan "
-                "data satelit dan publik (Sentinel-1 Dual-Pol 10 m 2017-2025, CHIRPS V3 "
-                "2017-2026, FABDEM 30 m Bare-Earth, MERIT HAND, HydroBASINS, Open Buildings, "
-                "WorldPop, dan pelengkap OSM). Tanpa angka kedalaman prediksi, lead time, "
-                "atau probabilitas."
+                "Pemkab Karawang, BIG, RTRW 2025, dan BPBD (batas 309 desa, DEMNAS BIG 8 m & "
+                "HAND internal, 5.674 segmen sungai/irigasi/drainase, Sempadan Sungai K09B, "
+                "konteks sawah/tambak, 301 kejadian banjir) dengan data satelit dan publik "
+                "(Sentinel-1 Dual-Pol 10 m 2017-2025, CHIRPS V3 2017-2026, HydroBASINS, "
+                "Open Buildings, WorldPop, dan pelengkap OSM). Tanpa angka kedalaman prediksi, "
+                "lead time, atau probabilitas."
             ),
             freshness=OverviewFreshness(
                 status=freshness_status,
                 last_updated_at=last_updated_iso,
                 available_datasets=available_datasets,
-                total_planned_datasets=13,
+                total_planned_datasets=max(14, available_datasets),
                 note=freshness_note,
             ),
             indicators=indicators,

@@ -6,17 +6,26 @@ import json
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import AppError
 from app.core.responses import PaginatedResponse, PaginationMeta
 from app.modules.auth.dependencies import require_internal_read_access
 from app.modules.auth.service import AuthenticatedPrincipal
+from app.modules.catalog.models import DataAsset, Dataset
+from app.modules.hotspots.sempadan_enrichment import (
+    SEMPADAN_DATASET_SLUG,
+    SEMPADAN_DISPLAY_ASSET_KEY,
+)
+from app.storage.base import StorageBackend
 
 router = APIRouter(prefix="/hydrological-units", tags=["hydrology"])
+
+_SEMPADAN_GEOJSON_CACHE: dict[str, dict[str, Any]] = {}
 
 
 class HydroUnitOut(BaseModel):
@@ -138,3 +147,68 @@ def list_hydrological_units(
         data=items,
         meta=PaginationMeta(total=total, limit=limit, offset=offset),
     )
+
+
+@router.get("/sempadan-sungai")
+def get_sempadan_sungai(
+    request: Request,
+    wadmkc: str | None = Query(
+        default=None,
+        description="Filter opsional nama kecamatan (WADMKC).",
+    ),
+    format: Literal["geojson"] = Query(default="geojson"),
+    _principal: AuthenticatedPrincipal | None = Depends(require_internal_read_access),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Serve official RTRW 2025 Sempadan Sungai (KSMPDN=K09B) polygons as GeoJSON."""
+    _ = format
+    asset = db.execute(
+        select(DataAsset)
+        .join(Dataset, DataAsset.dataset_id == Dataset.id)
+        .where(
+            Dataset.slug == SEMPADAN_DATASET_SLUG,
+            DataAsset.asset_key == SEMPADAN_DISPLAY_ASSET_KEY,
+            DataAsset.is_current.is_(True),
+        )
+        .limit(1)
+    ).scalar_one_or_none()
+    if asset is None:
+        raise AppError(
+            status_code=404,
+            title="Not Found",
+            detail="Layer Sempadan Sungai (RTRW 2025) belum diimpor ke database.",
+            error_code="sempadan-sungai-not-imported",
+        )
+
+    cache_key = asset.checksum_sha256 or str(asset.id)
+    fc = _SEMPADAN_GEOJSON_CACHE.get(cache_key)
+    if fc is None:
+        if not asset.storage_uri:
+            raise AppError(
+                status_code=404,
+                title="Not Found",
+                detail="Lokasi berkas aset GeoJSON Sempadan Sungai belum tersedia.",
+                error_code="sempadan-sungai-asset-missing",
+            )
+        storage: StorageBackend = request.app.state.storage
+        geojson_path = storage.resolve_local_path(asset.storage_uri)
+        if not geojson_path.exists():
+            raise AppError(
+                status_code=404,
+                title="Not Found",
+                detail="Berkas aset GeoJSON Sempadan Sungai tidak ditemukan di storage.",
+                error_code="sempadan-sungai-asset-missing",
+            )
+        fc = json.loads(geojson_path.read_text(encoding="utf-8"))
+        _SEMPADAN_GEOJSON_CACHE.clear()
+        _SEMPADAN_GEOJSON_CACHE[cache_key] = fc
+
+    if wadmkc:
+        needle = wadmkc.strip().lower()
+        features = [
+            feat
+            for feat in fc.get("features", [])
+            if needle in str((feat.get("properties") or {}).get("wadmkc") or "").lower()
+        ]
+        return {"type": "FeatureCollection", "features": features}
+    return fc

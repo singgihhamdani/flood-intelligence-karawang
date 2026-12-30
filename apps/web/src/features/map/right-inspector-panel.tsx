@@ -290,6 +290,54 @@ export function RightInspectorPanel({ layers }: RightInspectorPanelProps) {
                 </div>
               )}
 
+            {inspectedFeature.layerSlug === "karawang-sempadan-sungai-rtrw" && (
+              <div className="space-y-2 rounded-md border border-teal-600/30 bg-teal-50/70 p-2.5 text-[11px] dark:bg-teal-950/30">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="font-semibold text-teal-800 dark:text-teal-300">
+                    {String(inspectedFeature.properties.sempadan_label ?? "Sempadan Sungai")} (
+                    {String(inspectedFeature.properties.ksmpdn_code ?? "K09B")})
+                  </span>
+                  <DataOriginBadge origin="reported" prototypeSource={false} />
+                </div>
+                <dl className="space-y-1">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-muted-foreground">Pola Ruang</dt>
+                    <dd className="text-right font-medium text-foreground">
+                      {String(inspectedFeature.properties.pola_ruang ?? "—")}
+                    </dd>
+                  </div>
+                  {inspectedFeature.properties.wadmkc ? (
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-muted-foreground">Kecamatan</dt>
+                      <dd className="text-right font-medium text-foreground">
+                        {String(inspectedFeature.properties.wadmkc)}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {typeof inspectedFeature.properties.area_ha_calc === "number" ? (
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-muted-foreground">Luas Poligon</dt>
+                      <dd className="text-right font-medium text-foreground tabular-nums">
+                        {inspectedFeature.properties.area_ha_calc.toLocaleString("id-ID", {
+                          maximumFractionDigits: 2,
+                        })}{" "}
+                        ha
+                      </dd>
+                    </div>
+                  ) : null}
+                  {inspectedFeature.properties.remark ? (
+                    <div className="pt-1 text-[10px] leading-snug text-muted-foreground">
+                      Catatan RTRW: {String(inspectedFeature.properties.remark)}
+                    </div>
+                  ) : null}
+                </dl>
+                <p className="border-t border-teal-600/20 pt-1.5 text-[10px] leading-snug text-muted-foreground">
+                  Zona ketentuan khusus resmi Rencana Pola Ruang RTRW Kabupaten Karawang 2025
+                  (skala 1:50.000), bukan batas fisik genangan hidrodinamika.
+                </p>
+              </div>
+            )}
+
             {inspectedFeature.layerSlug === OPEN_BUILDINGS_LAYER_SLUG && (
               <div className="space-y-1 rounded-md border border-warning/35 bg-warning/5 p-2.5 text-[11px] leading-snug text-foreground">
                 <div className="inline-flex items-center gap-1.5 font-semibold">

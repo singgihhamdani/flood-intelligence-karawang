@@ -34,6 +34,7 @@ from app.modules.hotspots.importer import (
     re_enrich_hotspots_physical_e3,
 )
 from app.modules.hotspots.land_enrichment import enrich_hotspots_with_rtrw_land_context
+from app.modules.hotspots.sempadan_enrichment import import_and_enrich_sempadan_sungai
 from app.modules.jobs.service import IdempotentJobExistsError
 from app.modules.rainfall.importer import import_rainfall_chirps
 from app.modules.scenarios.importer import import_hydrodynamic_scenario
@@ -152,6 +153,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_land.add_argument("--manifest", required=True, type=Path)
     p_land.add_argument("--force", action="store_true")
+
+    p_semp = sub.add_parser(
+        "import-sempadan-sungai",
+        help="Import official RTRW 2025 Sempadan Sungai (K09B) layer & enrich active hotspots.",
+    )
+    p_semp.add_argument("--manifest", required=True, type=Path)
+    p_semp.add_argument("--force", action="store_true")
 
     p_e3 = sub.add_parser(
         "enrich-hotspots-e3",
@@ -320,6 +328,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(
                     json.dumps(
                         {"status": "completed", **asdict(land_out)},
+                        indent=2,
+                        default=_json_default,
+                    )
+                )
+                return 0
+
+            if args.command == "import-sempadan-sungai":
+                semp_out = import_and_enrich_sempadan_sungai(
+                    db, storage, args.manifest, app_env=settings.app_env, force=args.force
+                )
+                print(
+                    json.dumps(
+                        {"status": "completed", **asdict(semp_out)},
                         indent=2,
                         default=_json_default,
                     )

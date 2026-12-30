@@ -1194,9 +1194,9 @@ export function HotspotsPageClient() {
       )}
 
       <SourceFootnote
-        source="Gabungan data resmi Pemkab Karawang/BIG/RTRW 2025/BPBD (batas desa, sungai/irigasi/drainase, konteks sawah/tambak, 301 kejadian banjir) & data satelit/publik (Sentinel-1 N4–N5, HAND MERIT Hydro, Copernicus GLO-30, Open Buildings v3, WorldPop 100 m, pelengkap OSM)."
-        period="Arsip Sentinel-1 3 tahun (baseline musiman 2017–2023) & arsip BPBD 2023–2025"
-        limitations="Titik rawan genangan adalah indikasi berbasis bukti historis — bukan probabilitas banjir, bukan peta resmi BPBD, dan tidak memuat prediksi kedalaman atau lead time."
+        source="Gabungan data resmi Pemkab Karawang/BIG/RTRW 2025/BPBD (batas desa, sungai/irigasi/drainase, Sempadan Sungai K09B, konteks sawah/tambak, DEMNAS Resmi BIG 8 m + HAND Internal, 301 kejadian banjir) & data satelit/publik (Sentinel-1 2017-2025, Open Buildings v3, WorldPop 100 m, pelengkap OSM)."
+        period="Arsip Sentinel-1 9 tahun (2017-2025 · 1.123 akuisisi) & arsip BPBD 2023-2025"
+        limitations="Titik rawan genangan adalah indikasi berbasis bukti historis, bukan probabilitas banjir, bukan peta resmi BPBD, dan tidak memuat prediksi kedalaman atau lead time."
       />
     </div>
   );

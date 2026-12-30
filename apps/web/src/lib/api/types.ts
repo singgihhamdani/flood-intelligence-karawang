@@ -832,3 +832,120 @@ export interface ScenarioPointQueryData {
   is_operational: boolean;
   disclaimer: string;
 }
+
+// ---------------------------------------------------------------------------
+// Real-time 7-day Weather & Rainfall Forecast (Official BMKG + Open-Meteo)
+// ---------------------------------------------------------------------------
+
+export type WeatherCategory =
+  | "clear"
+  | "partly_cloudy"
+  | "cloudy"
+  | "fog"
+  | "drizzle"
+  | "rain"
+  | "heavy_rain"
+  | "thunderstorm";
+
+export type WeatherUpstreamStatus = "ok" | "unavailable";
+
+export interface WeatherStationItem {
+  id: string;
+  name: string;
+  short_name: string;
+  role: string;
+  role_label: string;
+  lat: number;
+  lon: number;
+  bmkg_adm4: string;
+}
+
+export interface WeatherCurrentData {
+  observed_at: string;
+  temp_c: number | null;
+  humidity_pct: number | null;
+  precipitation_mm: number | null;
+  precipitation_prob_pct: number | null;
+  wind_speed_kmh: number | null;
+  weather_label: string;
+  weather_category: WeatherCategory;
+  bmkg_weather_desc: string | null;
+  rain_next_24h_mm: number | null;
+  max_prob_next_24h_pct: number | null;
+}
+
+export interface WeatherHourlyPoint {
+  time: string;
+  temp_c: number | null;
+  humidity_pct: number | null;
+  precipitation_mm: number | null;
+  precipitation_prob_pct: number | null;
+  wind_speed_kmh: number | null;
+  weather_code: number | null;
+  weather_label: string;
+  weather_category: WeatherCategory;
+}
+
+export interface WeatherDailyPoint {
+  date: string;
+  temp_max_c: number | null;
+  temp_min_c: number | null;
+  precipitation_sum_mm: number | null;
+  precipitation_prob_max_pct: number | null;
+  wind_speed_max_kmh: number | null;
+  weather_code: number | null;
+  weather_label: string;
+  weather_category: WeatherCategory;
+}
+
+export interface BmkgSlotItem {
+  local_datetime: string;
+  weather_desc: string;
+  weather_category: WeatherCategory;
+  temp_c: number | null;
+  humidity_pct: number | null;
+  wind_speed_kmh: number | null;
+  wind_dir: string | null;
+  cloud_cover_pct: number | null;
+}
+
+export interface WeatherForecastData {
+  station: WeatherStationItem;
+  stations: WeatherStationItem[];
+  fetched_at_wib: string;
+  timezone: string;
+  bmkg_status: WeatherUpstreamStatus;
+  bmkg_location_label: string | null;
+  open_meteo_status: WeatherUpstreamStatus;
+  source_attribution: string;
+  meteorological_notice: string;
+  current: WeatherCurrentData | null;
+  hourly: WeatherHourlyPoint[];
+  daily: WeatherDailyPoint[];
+  bmkg_slots: BmkgSlotItem[];
+}
+
+export interface WeatherOverviewStation {
+  station_id: string;
+  station_name: string;
+  role_label: string;
+  bmkg_location_label: string | null;
+  temp_c: number | null;
+  humidity_pct: number | null;
+  wind_speed_kmh: number | null;
+  weather_label: string;
+  weather_category: WeatherCategory;
+  rain_next_24h_mm: number | null;
+  max_prob_next_24h_pct: number | null;
+  rain_24h_class: string;
+  rain_24h_label: string;
+  bmkg_status: WeatherUpstreamStatus;
+  open_meteo_status: WeatherUpstreamStatus;
+}
+
+export interface WeatherOverviewSummaryData {
+  fetched_at_wib: string;
+  source_attribution: string;
+  meteorological_notice: string;
+  stations: WeatherOverviewStation[];
+}

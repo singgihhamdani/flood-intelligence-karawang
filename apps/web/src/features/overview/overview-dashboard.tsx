@@ -12,6 +12,7 @@ import { StatusBadge } from "@/components/feedback/status-badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { OverviewWeatherCard } from "@/features/overview/overview-weather-card";
 import { ReadinessPanel } from "@/features/system/readiness-panel";
 import { useOverview } from "@/lib/api/queries";
 import { formatNumberId, formatWibDateTime } from "@/lib/format";
@@ -96,6 +97,8 @@ export function OverviewDashboard() {
             </div>
           </section>
 
+          <OverviewWeatherCard />
+
           <section className="grid gap-5 lg:grid-cols-12" aria-label="Peringkat desa dan review">
             <Card className="flex flex-col lg:col-span-7">
               <CardHeader className="pb-3">
@@ -103,8 +106,8 @@ export function OverviewDashboard() {
                   <div className="space-y-1">
                     <CardTitle>5 Desa Teratas (Permukiman &amp; Campuran)</CardTitle>
                     <CardDescription>
-                      Peringkat transparan berbasis jumlah/luas titik rawan dan estimasi bangunan
-                      terpapar (tanpa skor risiko komposit).
+                      Peringkat transparan berbasis bukti satelit (E1), laporan BPBD (E2), dan
+                      estimasi bangunan terpapar tanpa skor risiko komposit.
                     </CardDescription>
                   </div>
                   {data.top_villages.status !== "available" && (
@@ -124,7 +127,10 @@ export function OverviewDashboard() {
                             <th className="px-2.5 py-2 text-right font-medium whitespace-nowrap">
                               Titik Rawan
                             </th>
-                            <th className="px-2.5 py-2 text-right font-medium whitespace-nowrap">
+                            <th
+                              className="px-2.5 py-2 text-right font-medium whitespace-nowrap underline decoration-dotted underline-offset-2"
+                              title="Bukti E2: jumlah catatan kejadian banjir historis BPBD yang terverifikasi di desa ini."
+                            >
                               Kejadian E2
                             </th>
                             <th className="px-2.5 py-2 text-right font-medium whitespace-nowrap">

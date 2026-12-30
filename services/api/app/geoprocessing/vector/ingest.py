@@ -455,9 +455,16 @@ def _inspect_cog_artifact(
                 )
             )
 
-        band = src.read(1, masked=True)
+        max_dim = max(src.width, src.height)
+        if src.width * src.height > 4_000_000 and max_dim > 2048:
+            scale = 2048.0 / float(max_dim)
+            out_h = max(1, int(round(src.height * scale)))
+            out_w = max(1, int(round(src.width * scale)))
+            band = src.read(1, out_shape=(out_h, out_w), masked=True)
+        else:
+            band = src.read(1, masked=True)
         total_pixels = int(band.size)
-        raw_data = np.asarray(band.data, dtype=np.float64)
+        raw_data = np.asarray(band.data, dtype=np.float32)
         valid_mask = (~np.ma.getmaskarray(band)) & np.isfinite(raw_data)
         valid_pixels = int(np.count_nonzero(valid_mask))
         nodata_ratio = float(1.0 - (valid_pixels / total_pixels)) if total_pixels > 0 else 1.0
@@ -481,7 +488,7 @@ def _inspect_cog_artifact(
             )
         )
 
-        compressed = raw_data[valid_mask]
+        compressed = raw_data[valid_mask].astype(np.float64, copy=False)
         p2, p98 = np.percentile(compressed, [2, 98])
         nodata_clean: float | None = None
         if src.nodata is not None:

@@ -16,6 +16,10 @@ from app.core.errors import AppError
 from app.core.responses import ApiResponse
 from app.modules.auth.dependencies import require_internal_read_access
 from app.modules.auth.service import AuthenticatedPrincipal
+from app.modules.rainfall.forecast_service import (
+    get_weather_forecast,
+    get_weather_overview_summary,
+)
 from app.modules.rainfall.schemas import (
     RainfallCompareOut,
     RainfallPointOut,
@@ -24,6 +28,8 @@ from app.modules.rainfall.schemas import (
     RainfallTimeseriesOut,
     RainfallZonesListOut,
     RainfallZoneSummaryOut,
+    WeatherForecastOut,
+    WeatherOverviewSummaryOut,
 )
 
 router = APIRouter(prefix="/rainfall", tags=["rainfall"])
@@ -341,7 +347,7 @@ def get_rainfall_timeseries(
     zone_id: UUID = Query(...),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
-    days: int = Query(default=90, ge=7, le=1200),
+    days: int = Query(default=90, ge=7, le=5000),
     _principal: AuthenticatedPrincipal | None = Depends(require_internal_read_access),
     db: Session = Depends(get_db),
 ) -> ApiResponse[RainfallTimeseriesOut]:
@@ -386,6 +392,8 @@ def get_rainfall_timeseries(
     resolved_start = start_date or (
         (resolved_end - timedelta(days=days - 1)) if resolved_end is not None else None
     )
+    if min_d is not None and resolved_start is not None and resolved_start < min_d:
+        resolved_start = min_d
 
     series: list[RainfallPointOut] = []
     if resolved_start is not None and resolved_end is not None:
@@ -506,16 +514,18 @@ def compare_subbasin_roles(
     request: Request,
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
-    days: int = Query(default=60, ge=7, le=1200),
+    days: int = Query(default=60, ge=7, le=5000),
     _principal: AuthenticatedPrincipal | None = Depends(require_internal_read_access),
     db: Session = Depends(get_db),
 ) -> ApiResponse[RainfallCompareOut]:
     """Compare daily rainfall averages across Upstream, Reservoir Zone, Downstream, and Local."""
-    _, max_d = _archive_bounds(db)
+    min_d, max_d = _archive_bounds(db)
     resolved_end = end_date or max_d
     resolved_start = start_date or (
         (resolved_end - timedelta(days=days - 1)) if resolved_end is not None else None
     )
+    if min_d is not None and resolved_start is not None and resolved_start < min_d:
+        resolved_start = min_d
     region_code = request.app.state.region_config.code
 
     groups: list[RainfallRoleCompareSeriesOut] = []
@@ -593,3 +603,20 @@ def compare_subbasin_roles(
             groups=groups,
         )
     )
+
+
+@router.get("/forecast", response_model=ApiResponse[WeatherForecastOut])
+def get_rainfall_weather_forecast(
+    station: str = Query(default="karawang_barat"),
+    _principal: AuthenticatedPrincipal | None = Depends(require_internal_read_access),
+) -> ApiResponse[WeatherForecastOut]:
+    """Return 7-day hourly/daily weather & rainfall forecast (BMKG Public API + Open-Meteo)."""
+    return ApiResponse(data=get_weather_forecast(station))
+
+
+@router.get("/forecast/summary", response_model=ApiResponse[WeatherOverviewSummaryOut])
+def get_rainfall_weather_summary(
+    _principal: AuthenticatedPrincipal | None = Depends(require_internal_read_access),
+) -> ApiResponse[WeatherOverviewSummaryOut]:
+    """Return compact downstream (Karawang) vs upstream (Bandung) 24h weather summary."""
+    return ApiResponse(data=get_weather_overview_summary())

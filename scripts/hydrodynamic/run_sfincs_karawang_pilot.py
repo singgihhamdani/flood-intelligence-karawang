@@ -1,7 +1,7 @@
 """Build and run a real Deltares SFINCS 2D compound-flooding pilot for Kabupaten Karawang.
 
 Uses real local geospatial & rainfall inputs:
-  - FABDEM V1-2 Bare-Earth DTM 30 m (EPSG:32748, EGM2008)
+  - Official BIG DEMNAS v1.0 Float32 (8 m mosaic, EPSG:32748, EGM2008)
   - Official RBI/DPUPR Karawang rivers (D-09) for hydrodynamic channel continuity
   - ESA WorldCover 10 m land context (N4) for spatially varying Manning's n
   - Real CHIRPS V3 daily Karawang rainfall for the Feb 23-27, 2023 flood event
@@ -88,6 +88,7 @@ def _build_domain_grid(
     admin_gpkg: Path,
     rivers_gpkg: Path,
     land_context_path: Path,
+    rtrw_land_gpkg: Path | None = None,
 ) -> dict[str, Any]:
     """Assemble aligned North-up DEM, Manning's n, and SFINCS active/boundary masks."""
     regency = gpd.read_file(admin_gpkg, layer="adm2_regency").to_crs("EPSG:32748")
@@ -113,9 +114,17 @@ def _build_domain_grid(
     ymax = ymin + nmax * resolution_m
     transform = from_origin(xmin, ymax, resolution_m, resolution_m)
 
-    # 1. Resample Bare-Earth FABDEM 30 m onto simulation grid (bilinear)
+    # 1. Resample official BIG DEMNAS 8 m onto simulation grid:
+    #    - Cell-average (`dem`) for volume-conserving floodplain topography
+    #    - Cell-minimum (`dem_min`) for sub-grid river thalweg extraction so 8 m incised river
+    #      channels are not blocked by adjacent 20 m valley cliffs or road/toll bridge decks.
     dem = np.full((nmax, mmax), np.nan, dtype=np.float32)
+    dem_min = np.full((nmax, mmax), np.nan, dtype=np.float32)
     with rasterio.open(dem_path) as d_src:
+        src_res = abs(float(d_src.res[0]))
+        dem_resampling = (
+            Resampling.average if resolution_m >= src_res * 2.0 else Resampling.bilinear
+        )
         reproject(
             source=rasterio.band(d_src, 1),
             destination=dem,
@@ -125,34 +134,59 @@ def _build_domain_grid(
             dst_transform=transform,
             dst_crs="EPSG:32748",
             dst_nodata=np.nan,
-            resampling=Resampling.bilinear,
+            resampling=dem_resampling,
+        )
+        reproject(
+            source=rasterio.band(d_src, 1),
+            destination=dem_min,
+            src_transform=d_src.transform,
+            src_crs=d_src.crs,
+            src_nodata=d_src.nodata,
+            dst_transform=transform,
+            dst_crs="EPSG:32748",
+            dst_nodata=np.nan,
+            resampling=Resampling.min if resolution_m >= src_res * 2.0 else Resampling.bilinear,
         )
     # Fill any tiny edge NaNs with 0.0 (Java Sea offshore)
     dem = np.where(np.isfinite(dem), dem, np.float32(0.0)).astype(np.float32)
+    dem_min = np.where(np.isfinite(dem_min), dem_min, dem).astype(np.float32)
 
-    # 2. Burn major official RBI/DPUPR river channels gently (-1.2 m) for continuous conveyance
-    major_mask = rivers["river_class"].astype(str).str.lower().isin(["river", "sungai"]) | (
-        rivers["name"]
-        .astype(str)
-        .str.contains("tarum|cibeet|ci beet|cilamaya|ciherang|cipamingkis", case=False, na=False)
-    )
-    major_rivers = rivers.loc[major_mask].copy()
-    river_buf_m = max(resolution_m * 0.6, 55.0)
-    river_shapes = [
-        (geom.buffer(river_buf_m).__geo_interface__, 1)
-        for geom in major_rivers.geometry
-        if geom is not None and not geom.is_empty
-    ]
-    river_raster = rasterize(
-        river_shapes,
-        out_shape=(nmax, mmax),
-        transform=transform,
-        fill=0,
-        dtype="uint8",
-        all_touched=True,
+    # 2. Order-based river channel burning from official RBI/DPUPR D-09 for realistic conveyance:
+    #    - Main-stem Ci Tarum: -3.5 m (avoids artificial single-cell mounding on 520 m3/s inflow)
+    #    - Major tributaries Ci Beet & Ci Lamaya: -2.5 m
+    #    - Other official rivers & primary canals: -1.2 m
+    r_names = rivers["name"].astype(str)
+    r_class = rivers["river_class"].astype(str).str.lower()
+    is_canal_tarum = r_names.str.contains("saluran|irigasi|tarum utara|tarum barat|tarum timur", case=False, na=False)
+    citarum_mask = r_names.str.contains("citarum|ci tarum", case=False, na=False) & (~is_canal_tarum)
+    trib_mask = r_names.str.contains("cibeet|ci beet|cilamaya|ci lamaya", case=False, na=False) & (~citarum_mask)
+    major_mask = (
+        r_class.isin(["river", "sungai"])
+        | r_names.str.contains("tarum|cibeet|ci beet|cilamaya|ci lamaya|ciherang|cipamingkis", case=False, na=False)
     )
 
-    # 3. Rasterize Karawang regency + 1.5 km coastal/hydrologic buffer
+    def _rasterize_rivers(sub_gdf: gpd.GeoDataFrame, buf_m: float) -> np.ndarray:
+        shapes = [
+            (geom.buffer(buf_m).__geo_interface__, 1)
+            for geom in sub_gdf.geometry
+            if geom is not None and not geom.is_empty
+        ]
+        if not shapes:
+            return np.zeros((nmax, mmax), dtype="uint8")
+        return rasterize(
+            shapes,
+            out_shape=(nmax, mmax),
+            transform=transform,
+            fill=0,
+            dtype="uint8",
+            all_touched=True,
+        )
+
+    citarum_raster = _rasterize_rivers(rivers.loc[citarum_mask], max(resolution_m * 0.75, 70.0))
+    trib_raster = _rasterize_rivers(rivers.loc[trib_mask], max(resolution_m * 0.65, 60.0))
+    river_raster = _rasterize_rivers(rivers.loc[major_mask], max(resolution_m * 0.6, 55.0))
+
+    # 3. Rasterize Karawang regency + 1.5 km coastal/hydrologic buffer & official RTRW D-15 aquaculture
     regency_geom = regency.union_all()
     regency_buf = regency_geom.buffer(1500.0)
     inside_regency = rasterize(
@@ -164,7 +198,6 @@ def _build_domain_grid(
         all_touched=True,
     ).astype(bool)
 
-    # Identify northern Java Sea offshore strip (FABDEM z <= 0.05 m outside land interior)
     regency_strict = rasterize(
         [(regency_geom.__geo_interface__, 1)],
         out_shape=(nmax, mmax),
@@ -173,6 +206,26 @@ def _build_domain_grid(
         dtype="uint8",
         all_touched=True,
     ).astype(bool)
+
+    rtrw_aqua_mask = np.zeros((nmax, mmax), dtype=bool)
+    if rtrw_land_gpkg is not None and rtrw_land_gpkg.is_file():
+        rtrw_gdf = gpd.read_file(rtrw_land_gpkg, layer="land_context").to_crs("EPSG:32748")
+        aqua_gdf = rtrw_gdf.loc[rtrw_gdf["zone_class"].astype(str) == "aquaculture"]
+        aqua_shapes = [
+            (geom.__geo_interface__, 1)
+            for geom in aqua_gdf.geometry
+            if geom is not None and not geom.is_empty
+        ]
+        if aqua_shapes:
+            rtrw_aqua_mask = rasterize(
+                aqua_shapes,
+                out_shape=(nmax, mmax),
+                transform=transform,
+                fill=0,
+                dtype="uint8",
+                all_touched=True,
+            ).astype(bool)
+
     offshore_sea = (~regency_strict) & (dem <= np.float32(0.15))
 
     # Build SFINCS active mask:
@@ -185,10 +238,36 @@ def _build_domain_grid(
     )
     active_domain = inside_regency | nearshore_sea
 
+    # Condition permanent coastal aquaculture ponds (D-15) where raw DEMNAS v1.0 has -1..-6 m
+    # pond-water/mudflat noise and unmapped sub-grid earthen bunds at 100 m cell aggregation.
+    dem = np.where(rtrw_aqua_mask & (~offshore_sea), np.maximum(dem, np.float32(0.20)), dem)
     # Gently lower offshore sea floor to -2.0 m so coastal boundary water freely enters/drains
     dem = np.where(offshore_sea, np.minimum(dem, np.float32(-2.0)), dem)
-    # Burn major river channels by 1.2 m (capped so rivers don't drop unrealistically deep)
-    dem = np.where((river_raster == 1) & (~offshore_sea), dem - np.float32(1.2), dem)
+
+    # Extract true 8 m river thalweg (`dem_min`) on river cells and clear narrow bridge-deck
+    # obstructions across adjacent river pixels so major rivers convey flow without 18 m dams.
+    inland_river = (river_raster == 1) & (~offshore_sea)
+    thalweg = np.where(inland_river, np.maximum(dem_min, np.float32(-2.5)), np.float32(np.inf))
+    for _ in range(2):
+        pad = np.pad(thalweg, 1, mode="constant", constant_values=np.float32(np.inf))
+        nb_min = np.minimum.reduce(
+            [
+                pad[:-2, :-2], pad[:-2, 1:-1], pad[:-2, 2:],
+                pad[1:-1, :-2], pad[1:-1, 1:-1], pad[1:-1, 2:],
+                pad[2:, :-2], pad[2:, 1:-1], pad[2:, 2:],
+            ]
+        )
+        thalweg = np.where(inland_river, np.minimum(thalweg, nb_min), np.float32(np.inf))
+
+    burn_m = np.zeros((nmax, mmax), dtype=np.float32)
+    burn_m = np.where(river_raster == 1, np.float32(0.8), burn_m)
+    burn_m = np.where(trib_raster == 1, np.float32(1.2), burn_m)
+    burn_m = np.where(citarum_raster == 1, np.float32(1.8), burn_m)
+    dem = np.where(
+        inland_river & np.isfinite(thalweg),
+        np.minimum(dem, thalweg) - burn_m,
+        dem,
+    )
 
     # Boundary cells (msk=2): outer ring of nearshore_sea touching inactive cells or northern edge
     inactive = ~active_domain
@@ -242,26 +321,50 @@ def _build_domain_grid(
             by = ymax - (r + 0.5) * resolution_m
             bnd_points.append((bx, by))
 
-    # Pick real upstream river inflow source points inside active mask
-    # Ci Tarum downstream of Bendung Walahar & Ci Beet upstream of Telukjambe Barat
-    candidate_sources: list[tuple[str, float, float]] = (
+    # Pick real upstream river inflow source points distributed across multi-cell channel reaches
+    # so 520 m3/s Ci Tarum discharge does not create an artificial single-cell mounding spike.
+    candidate_sources: list[tuple[str, float, float, float, float, int]] = (
         [
-            ("Ci Tarum (Walahar)", 763112.0, 9286778.0),
-            ("Ci Beet (Hulu Karawang)", 739346.0, 9280976.0),
-            ("Ci Lamaya (Timur)", 786800.0, 9295200.0),
+            ("Ci Tarum (Walahar)", 763112.0, 9286778.0, 90.0, 520.0, 5),
+            ("Ci Beet (Hulu Karawang)", 739346.0, 9280976.0, 35.0, 260.0, 3),
+            ("Ci Lamaya (Timur)", 786800.0, 9295200.0, 15.0, 120.0, 2),
         ]
         if domain == "karawang"
         else [
-            ("Ci Tarum (Selatan Karangligar)", 755200.0, 9298200.0),
-            ("Ci Beet (Barat Daya Karangligar)", 745800.0, 9298500.0),
+            ("Ci Tarum (Selatan Karangligar)", 755200.0, 9298200.0, 90.0, 520.0, 4),
+            ("Ci Beet (Barat Daya Karangligar)", 745800.0, 9298500.0, 35.0, 260.0, 3),
         ]
     )
-    active_sources: list[tuple[str, float, float]] = []
-    for name, sx, sy in candidate_sources:
-        col = int((sx - xmin) / resolution_m)
-        row = int((ymax - sy) / resolution_m)
-        if 0 <= row < nmax and 0 <= col < mmax and msk[row, col] == 1:
-            active_sources.append((name, sx, sy))
+    active_sources: list[tuple[str, float, float, float, float]] = []
+    search_rad = max(2, int(round(350.0 / resolution_m)))
+    for name, sx, sy, q_base, q_peak, n_split in candidate_sources:
+        col0 = int((sx - xmin) / resolution_m)
+        row0 = int((ymax - sy) / resolution_m)
+        if not (0 <= row0 < nmax and 0 <= col0 < mmax):
+            continue
+        r_lo, r_hi = max(0, row0 - search_rad), min(nmax, row0 + search_rad + 1)
+        c_lo, c_hi = max(0, col0 - search_rad), min(mmax, col0 + search_rad + 1)
+        sub_msk = msk[r_lo:r_hi, c_lo:c_hi] == 1
+        sub_riv = (river_raster[r_lo:r_hi, c_lo:c_hi] == 1) & sub_msk
+        cand_rc = np.argwhere(sub_riv)
+        if len(cand_rc) == 0:
+            cand_rc = np.argwhere(sub_msk)
+        if len(cand_rc) == 0:
+            continue
+        # Sort by distance to anchor point and pick up to n_split distinct channel cells
+        dists = (cand_rc[:, 0] + r_lo - row0) ** 2 + (cand_rc[:, 1] + c_lo - col0) ** 2
+        picked = cand_rc[np.argsort(dists)[:n_split]]
+        k = len(picked)
+        for idx_p, (dr, dc) in enumerate(picked):
+            rr, cc = int(r_lo + dr), int(c_lo + dc)
+            px = xmin + (cc + 0.5) * resolution_m
+            py = ymax - (rr + 0.5) * resolution_m
+            active_sources.append((name, px, py, q_base / k, q_peak / k))
+
+    # Overland disaster impact mask excludes permanent RTRW aquaculture ponds (D-15, 8,217 ha)
+    # and permanent open water bodies (WorldCover class 3) so permanent ponds are not counted
+    # as overland residential/agricultural flood disaster area.
+    overland_impact_mask = regency_strict & (~rtrw_aqua_mask) & (lc_grid != 3)
 
     return {
         "xmin": xmin,
@@ -275,7 +378,8 @@ def _build_domain_grid(
         "transform": transform,
         "dem": dem,
         "msk": msk,
-        "land_mask": regency_strict,
+        "land_mask": overland_impact_mask,
+        "aqua_cells_excluded": int(np.count_nonzero(regency_strict & rtrw_aqua_mask)),
         "manning": manning,
         "bnd_points": bnd_points,
         "sources": active_sources,
@@ -333,7 +437,7 @@ def _write_sfincs_model(
     prcp_lines.append(f"{duration_hours * 3600:10.1f}  {0.0:8.3f}")
     (work_dir / "sfincs.prcp").write_text("\n".join(prcp_lines) + "\n", encoding="utf-8")
 
-    # Open coastal water-level boundary (Java Sea spring tide + storm setup: +0.15 m to +0.85 m EGM2008)
+    # Open coastal water-level boundary (Java Sea mixed spring tide + storm setup: -0.15 m to +0.45 m EGM2008)
     bnd_points: list[tuple[float, float]] = grid["bnd_points"]
     if bnd_points:
         bnd_text = "\n".join(f"{x:12.2f}  {y:12.2f}" for x, y in bnd_points) + "\n"
@@ -342,39 +446,35 @@ def _write_sfincs_model(
         bzs_lines: list[str] = []
         for hr in range(0, duration_hours + 1, 1):
             t_sec = hr * 3600.0
-            # Semi-diurnal + diurnal Java Sea mixed tide peaking during storm day 2-3 (+0.85 m MHHW)
-            storm_surge = 0.25 * math.exp(-((hr - 44.0) / 18.0) ** 2)
-            tide_m = 0.35 + 0.28 * math.sin(2.0 * math.pi * hr / 24.8) + 0.12 * math.sin(2.0 * math.pi * hr / 12.42)
+            # Semi-diurnal + diurnal Java Sea mixed tide peaking during storm day 2-3 (+0.45 m EGM2008)
+            storm_surge = 0.15 * math.exp(-((hr - 44.0) / 18.0) ** 2)
+            tide_m = 0.08 + 0.18 * math.sin(2.0 * math.pi * hr / 24.8) + 0.07 * math.sin(2.0 * math.pi * hr / 12.42)
             wl = round(tide_m + storm_surge, 3)
             vals = "  ".join(f"{wl:7.3f}" for _ in bnd_points)
             bzs_lines.append(f"{t_sec:10.1f}  {vals}")
         (work_dir / "sfincs.bzs").write_text("\n".join(bzs_lines) + "\n", encoding="utf-8")
 
-    # Exploratory upstream river discharge hydrographs (m3/s) for Ci Tarum, Ci Beet, Ci Lamaya
-    sources: list[tuple[str, float, float]] = grid["sources"]
+    # Exploratory upstream river discharge hydrographs (m3/s) distributed across multi-cell reaches
+    sources: list[tuple[str, float, float, float, float]] = grid["sources"]
     peak_discharges: dict[str, float] = {}
     if sources:
-        src_text = "\n".join(f"{x:12.2f}  {y:12.2f}" for _, x, y in sources) + "\n"
+        src_text = "\n".join(f"{x:12.2f}  {y:12.2f}" for _, x, y, _, _ in sources) + "\n"
         (work_dir / "sfincs.src").write_text(src_text, encoding="utf-8")
 
-        # Exploratory baseflow + storm peak (bell hydrograph peaking at hour 42)
-        dis_profiles = [
-            (90.0, 520.0),   # Ci Tarum exploratory storm wave (base 90, peak 520 m3/s)
-            (35.0, 260.0),   # Ci Beet exploratory storm wave (base 35, peak 260 m3/s)
-            (15.0, 120.0),   # Ci Lamaya exploratory storm wave (base 15, peak 120 m3/s)
-        ]
         dis_lines: list[str] = []
         for hr in range(0, duration_hours + 1, 2):
             t_sec = hr * 3600.0
             row_vals: list[str] = []
-            for idx, (sname, _, _) in enumerate(sources):
-                q_base, q_peak = dis_profiles[idx % len(dis_profiles)]
+            step_totals: dict[str, float] = {}
+            for sname, _, _, q_base, q_peak in sources:
                 # Dual peak matching Feb 24 and Feb 26 rain pulses
                 wave1 = math.exp(-((hr - 38.0) / 14.0) ** 2)
                 wave2 = 0.78 * math.exp(-((hr - 82.0) / 14.0) ** 2)
                 q_val = q_base + (q_peak - q_base) * min(1.0, wave1 + wave2)
-                peak_discharges[sname] = max(peak_discharges.get(sname, 0.0), round(q_val, 1))
+                step_totals[sname] = step_totals.get(sname, 0.0) + q_val
                 row_vals.append(f"{q_val:8.2f}")
+            for sname, tot in step_totals.items():
+                peak_discharges[sname] = max(peak_discharges.get(sname, 0.0), round(tot, 1))
             dis_lines.append(f"{t_sec:10.1f}  " + "  ".join(row_vals))
         (work_dir / "sfincs.dis").write_text("\n".join(dis_lines) + "\n", encoding="utf-8")
 
@@ -411,7 +511,7 @@ def _write_sfincs_model(
         "depfile = sfincs.dep",
         "mskfile = sfincs.msk",
         "manningfile = sfincs.man",
-        "precipfile = sfincs.prcp",
+        "prcfile = sfincs.prcp",
     ]
     if bnd_points:
         inp_lines.extend(["bndfile = sfincs.bnd", "bzsfile = sfincs.bzs"])
@@ -427,7 +527,7 @@ def _write_sfincs_model(
         "total_rain_mm": round(total_rain_mm, 2),
         "peak_rain_mmhr": round(peak_rain_mmhr, 2),
         "peak_discharges_m3s": peak_discharges,
-        "coastal_tide_range_m": [0.15, 0.85],
+        "coastal_tide_range_m": [-0.15, 0.45],
     }
 
 
@@ -468,6 +568,11 @@ def main() -> int:
     parser.add_argument("--slug", default=None)
     parser.add_argument("--out-dir", type=Path, default=None)
     parser.add_argument(
+        "--dem-path",
+        type=Path,
+        default=REPO_ROOT / "data/inbox/fip_n2_dem_demnas/dem_demnas_detection_8m_32748.tif",
+    )
+    parser.add_argument(
         "--reconvert-only",
         action="store_true",
         help="Skip Docker SFINCS run and re-package existing sfincs_work/sfincs_map.nc into COGs.",
@@ -482,12 +587,15 @@ def main() -> int:
     out_dir = args.out_dir or (REPO_ROOT / "data" / "inbox" / f"fip_c_{slug.replace('-', '_')}")
     work_dir = out_dir / "sfincs_work"
 
-    dem_path = REPO_ROOT / "data/inbox/fip_n2_dem_fabdem/dem_fabdem_detection_30m_32748.tif"
+    dem_path = args.dem_path.resolve()
     admin_gpkg = REPO_ROOT / "data/inbox/d01_pemda_boundaries/karawang_admin_ajudikasi.gpkg"
     rivers_gpkg = REPO_ROOT / "data/inbox/d09_pemda_hydrology/karawang_rivers_rbi_dpupr.gpkg"
-    land_path = REPO_ROOT / "data/inbox/fip_n4_s1_archive_v1/land_context_10m_32748.tif"
+    rtrw_land_gpkg = REPO_ROOT / "data/inbox/d14_d15_rtrw_land_context/karawang_rtrw2025_land_context.gpkg"
+    land_path = REPO_ROOT / "data/inbox/fip_n4_s1_archive/land_context_10m_32748.tif"
+    if not land_path.is_file():
+        land_path = REPO_ROOT / "data/inbox/fip_n4_s1_archive_v1/land_context_10m_32748.tif"
 
-    print(f"[1/4] Building SFINCS grid ({args.domain}, {args.resolution:.0f} m) from local FABDEM + D-09 + WorldCover...")
+    print(f"[1/4] Building SFINCS grid ({args.domain}, {args.resolution:.0f} m) from official DEMNAS BIG 8 m + D-09 + RTRW D-15 + WorldCover...")
     grid = _build_domain_grid(
         domain=args.domain,
         resolution_m=args.resolution,
@@ -495,6 +603,7 @@ def main() -> int:
         admin_gpkg=admin_gpkg,
         rivers_gpkg=rivers_gpkg,
         land_context_path=land_path,
+        rtrw_land_gpkg=rtrw_land_gpkg,
     )
     print(
         f"      Grid {grid['mmax']}x{grid['nmax']} ({args.resolution:.0f} m), "
@@ -544,9 +653,9 @@ def main() -> int:
     vel_max_path = out_dir / "velocity_max.tif"
 
     title = (
-        "Simulasi Hidrodinamika 2D SFINCS: Kejadian Hujan Lebat & Pasang Feb 2023 (Karawang 100 m)"
+        "Simulasi Hidrodinamika 2D SFINCS: Hujan Lebat & Pasang Feb 2023 (Karawang 100 m · DEMNAS BIG)"
         if args.domain == "karawang"
-        else "Simulasi Hidrodinamika 2D SFINCS: Pertemuan Citarum-Cibeet Karangligar (30 m)"
+        else "Simulasi Hidrodinamika 2D SFINCS: Pertemuan Citarum-Cibeet Karangligar (30 m · DEMNAS BIG)"
     )
 
     manifest = HydrodynamicScenarioManifest(
@@ -555,7 +664,7 @@ def main() -> int:
         description=(
             "Simulasi perairan dangkal 2D (compound flooding: hujan CHIRPS V3 23–26 Feb 2023, "
             "gelombang debit hulu eksploratif Ci Tarum/Ci Beet/Ci Lamaya, dan batas pasang Laut Jawa) "
-            "berbasis solver Deltares SFINCS pada DTM Bare-Earth FABDEM 30 m."
+            "berbasis solver Deltares SFINCS pada DEMNAS Resmi BIG v1.0 Float32 (8 m, EGM2008)."
         ),
         region_code="karawang",
         engine_type="sfincs",
@@ -583,19 +692,28 @@ def main() -> int:
                 "water_and_rivers": 0.025,
                 "other": 0.055,
             },
-            "dem_source": "FABDEM V1-2 Bare-Earth DTM 30 m (EGM2008) + burn saluran sungai D-09 (-1,2 m)",
+            "dem_source": (
+                "DEMNAS Resmi BIG v1.0 Float32 (8 m, EGM2008) + ekstraksi thalweg min-sel sungai "
+                "D-09 (Ci Tarum -1,8 m, Ci Beet/Ci Lamaya -1,2 m, lainnya -0,8 m) + masker tambak D-15"
+            ),
+            "rtrw_aquaculture_excluded_cells": grid["aqua_cells_excluded"],
             "active_cells": run_meta["n_active_cells"],
         },
         assumptions=(
-            "Simulasi 96 jam (23–27 Feb 2023) memakai DTM Bare-Earth FABDEM 30 m yang di-resample ke "
-            f"grid {args.resolution:.0f} m dengan penyesuaian alur sungai utama RBI/DPUPR (-1,2 m), "
-            "kekasaran Manning berbasis ESA WorldCover 10 m, infiltrasi konstan 1,5 mm/jam, hujan "
-            f"CHIRPS V3 aktual ({run_meta['total_rain_mm']:.1f} mm/4 hari), pasang Laut Jawa 0,15–0,85 m "
-            "EGM2008, dan hidrograf hulu eksploratif Ci Tarum/Ci Beet/Ci Lamaya."
+            "Simulasi 96 jam (23-27 Feb 2023) memakai DEMNAS Resmi BIG v1.0 Float32 (8 m, EGM2008) "
+            f"dengan agregasi rata-rata sel di dataran banjir ({args.resolution:.0f} m) dan "
+            "ekstraksi thalweg minimum 8 m plus penembusan dek jembatan pada alur sungai resmi "
+            "RBI/DPUPR (Ci Tarum -1,8 m, Ci Beet/Ci Lamaya -1,2 m, lainnya -0,8 m), injeksi debit "
+            "hulu terdistribusi multi-sel, kekasaran Manning berbasis ESA WorldCover 10 m, "
+            f"infiltrasi konstan 1,5 mm/jam, hujan CHIRPS V3 aktual ({run_meta['total_rain_mm']:.1f} "
+            "mm/4 hari), dan pasang eksploratif Laut Jawa -0,15 s.d. +0,45 m EGM2008. Kawasan tambak "
+            "permanen RTRW 2025 (D-15, 8.217 ha) dan badan air tetap dikecualikan dari luas dampak "
+            "genangan daratan."
         ),
         limitations=(
-            "BELUM TERKALIBRASI (NON-OPERASIONAL): Belum memasukkan seri debit/TMA resmi BBWS Citarum "
-            "dan PJT II (D-11/D-20), profil penampang/elevasi mercu tanggul sungai & saluran irigasi "
+            "BELUM TERKALIBRASI (NON-OPERASIONAL): Elevasi sudah memakai DEMNAS Resmi BIG (bebas "
+            "lisensi non-komersial), namun belum memasukkan seri debit/TMA resmi BBWS Citarum dan "
+            "PJT II (D-11/D-20), profil penampang/elevasi mercu tanggul sungai & saluran irigasi "
             "Tarum Utara (D-21), elevasi stasiun pasang surut BIG (D-25), serta validasi tanda tinggi "
             "air lapangan (high-water marks). Nilai kedalaman dan luas genangan tidak boleh dijadikan "
             "acuan evakuasi operasional atau penetapan zona hukum."
@@ -610,8 +728,8 @@ def main() -> int:
         max_velocity_filename="velocity_max.tif" if has_vel and vel_max_path.is_file() else None,
         max_velocity_sha256=sha256_file(vel_max_path) if has_vel and vel_max_path.is_file() else None,
         frames=frames,
-        provider="Flood Intelligence Platform — Deltares SFINCS 2D (Pilot Eksplorasi)",
-        license="Non-komersial (prototype; FABDEM CC-BY-NC-SA 4.0 & Deltares SFINCS FreeWare)",
+        provider="Flood Intelligence Platform — Deltares SFINCS 2D (DEMNAS Resmi BIG 8 m)",
+        license="Data Terbuka Resmi BIG (DEMNAS v1.0) & Deltares SFINCS Open-Source (GPLv3)",
         visibility="internal",
         prototype_source=True,
         executed_at=datetime.now(tz=UTC),

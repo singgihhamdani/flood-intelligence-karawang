@@ -33,11 +33,13 @@ from app.modules.auth.service import AuthenticatedPrincipal
 from app.modules.catalog.models import DataAsset, Dataset
 from app.modules.scenarios.models import FloodScenario, FloodScenarioFrame
 from app.modules.scenarios.schemas import (
+    ScenarioComparisonOut,
     ScenarioDetailOut,
     ScenarioFrameOut,
     ScenarioListOut,
     ScenarioPointQueryOut,
     ScenarioSummaryOut,
+    ScenarioVillageDeltaOut,
     ScenarioVillageImpactOut,
     build_depth_tile_url,
     build_velocity_tile_url,
@@ -50,7 +52,12 @@ router = APIRouter(prefix="/scenarios", tags=["scenarios"])
 
 
 def _resolve_terrain_tile_info(db: Session) -> tuple[str | None, str | None]:
-    """Return active FABDEM (preferred) or GLO-30 Terrarium 3D terrain tile URL."""
+    """Return active DEMNAS 8 m (preferred), FABDEM, or GLO-30 Terrarium 3D terrain tile URL."""
+    preferred_order = [
+        "dem_demnas_detection_8m_32748",
+        "dem_fabdem_detection_30m_32748",
+        "dem_glo30_detection_30m_32748",
+    ]
     rows = (
         db.execute(
             select(DataAsset)
@@ -59,9 +66,7 @@ def _resolve_terrain_tile_info(db: Session) -> tuple[str | None, str | None]:
                 Dataset.slug == "karawang-dem-glo30-and-hand-merit",
                 DataAsset.is_current.is_(True),
                 DataAsset.status == "available",
-                DataAsset.asset_key.in_(
-                    ["dem_fabdem_detection_30m_32748", "dem_glo30_detection_30m_32748"]
-                ),
+                DataAsset.asset_key.in_(preferred_order),
             )
         )
         .scalars()
@@ -70,15 +75,21 @@ def _resolve_terrain_tile_info(db: Session) -> tuple[str | None, str | None]:
     if not rows:
         return (None, None)
     rows_sorted = sorted(
-        rows, key=lambda a: 0 if a.asset_key == "dem_fabdem_detection_30m_32748" else 1
+        rows,
+        key=lambda a: (
+            preferred_order.index(a.asset_key)
+            if a.asset_key in preferred_order
+            else len(preferred_order)
+        ),
     )
     best = rows_sorted[0]
     url = f"/tiles/assets/{best.id}/terrain/{{z}}/{{x}}/{{y}}.png"
-    note = (
-        "FABDEM V1-2 Bare-Earth DTM 30 m (EGM2008)"
-        if "fabdem" in best.asset_key
-        else "Copernicus GLO-30 DSM 30 m"
-    )
+    if "demnas" in best.asset_key:
+        note = "DEMNAS Resmi BIG v1.0 Float32 8 m (EGM2008)"
+    elif "fabdem" in best.asset_key:
+        note = "FABDEM V1-2 Bare-Earth DTM 30 m (EGM2008)"
+    else:
+        note = "Copernicus GLO-30 DSM 30 m"
     return (url, note)
 
 
@@ -287,6 +298,178 @@ def get_scenario_detail(
             terrain_source_note=terrain_note,
         )
     )
+
+
+def _float_stat(data: dict[str, object] | None, key: str) -> float:
+    if not isinstance(data, dict):
+        return 0.0
+    val = data.get(key)
+    return float(val) if isinstance(val, (int, float)) else 0.0
+
+
+def _pct_delta(base: float, target: float) -> float | None:
+    if base <= 0.0:
+        return None
+    return round(((target - base) / base) * 100.0, 2)
+
+
+def compute_scenario_comparison(
+    baseline: FloodScenario,
+    target: FloodScenario,
+) -> ScenarioComparisonOut:
+    """Compute regency-wide and per-village deltas between two 2D hydrodynamic scenarios."""
+    b_stats = baseline.summary_stats or {}
+    t_stats = target.summary_stats or {}
+
+    b010 = _float_stat(b_stats, "inundated_area_ha_gt_010m")
+    t010 = _float_stat(t_stats, "inundated_area_ha_gt_010m")
+    b050 = _float_stat(b_stats, "inundated_area_ha_gt_050m")
+    t050 = _float_stat(t_stats, "inundated_area_ha_gt_050m")
+    b100 = _float_stat(b_stats, "inundated_area_ha_gt_100m")
+    t100 = _float_stat(t_stats, "inundated_area_ha_gt_100m")
+    b_max = _float_stat(b_stats, "max_depth_m")
+    t_max = _float_stat(t_stats, "max_depth_m")
+
+    b_bc = baseline.boundary_conditions or {}
+    t_bc = target.boundary_conditions or {}
+    b_cn_block = b_bc.get("scs_cn_infiltration") if isinstance(b_bc, dict) else None
+    t_cn_block = t_bc.get("scs_cn_infiltration") if isinstance(t_bc, dict) else None
+
+    b_cn = (
+        float(b_cn_block["mean_cn_grid"])
+        if isinstance(b_cn_block, dict) and isinstance(b_cn_block.get("mean_cn_grid"), (int, float))
+        else None
+    )
+    t_cn = (
+        float(t_cn_block["mean_cn_grid"])
+        if isinstance(t_cn_block, dict) and isinstance(t_cn_block.get("mean_cn_grid"), (int, float))
+        else None
+    )
+    b_smax = (
+        float(b_cn_block["mean_smax_mm_grid"])
+        if isinstance(b_cn_block, dict)
+        and isinstance(b_cn_block.get("mean_smax_mm_grid"), (int, float))
+        else None
+    )
+    t_smax = (
+        float(t_cn_block["mean_smax_mm_grid"])
+        if isinstance(t_cn_block, dict)
+        and isinstance(t_cn_block.get("mean_smax_mm_grid"), (int, float))
+        else None
+    )
+
+    lu_summary: dict[str, object] = {}
+    if isinstance(t_cn_block, dict) and isinstance(t_cn_block.get("landuse_change_summary"), dict):
+        lu_summary = dict(t_cn_block["landuse_change_summary"])
+    elif isinstance(b_cn_block, dict) and isinstance(
+        b_cn_block.get("landuse_change_summary"), dict
+    ):
+        lu_summary = dict(b_cn_block["landuse_change_summary"])
+
+    b_villages: dict[str, dict[str, object]] = {
+        str(v["area_id"]): v
+        for v in (baseline.village_impacts or [])
+        if isinstance(v, dict) and v.get("area_id")
+    }
+    t_villages: dict[str, dict[str, object]] = {
+        str(v["area_id"]): v
+        for v in (target.village_impacts or [])
+        if isinstance(v, dict) and v.get("area_id")
+    }
+    all_ids = set(b_villages.keys()) | set(t_villages.keys())
+
+    deltas: list[ScenarioVillageDeltaOut] = []
+    increased_cnt = 0
+    for aid in all_ids:
+        bv = b_villages.get(aid) or {}
+        tv = t_villages.get(aid) or {}
+        ref = tv if tv else bv
+        bv010 = _float_stat(bv, "inundated_area_ha_gt_010m")
+        tv010 = _float_stat(tv, "inundated_area_ha_gt_010m")
+        bv050 = _float_stat(bv, "inundated_area_ha_gt_050m")
+        tv050 = _float_stat(tv, "inundated_area_ha_gt_050m")
+        bv_max = _float_stat(bv, "max_depth_m")
+        tv_max = _float_stat(tv, "max_depth_m")
+        d010 = round(tv010 - bv010, 2)
+        d050 = round(tv050 - bv050, 2)
+        d_max = round(tv_max - bv_max, 3)
+        if d010 > 0.0 or d050 > 0.0 or d_max > 0.01:
+            increased_cnt += 1
+        peak_lon_raw = ref.get("peak_lon")
+        peak_lat_raw = ref.get("peak_lat")
+        deltas.append(
+            ScenarioVillageDeltaOut(
+                area_id=aid,
+                village_code=str(ref.get("village_code") or ""),
+                village_name=str(ref.get("village_name") or ""),
+                district_name=str(ref["district_name"]) if ref.get("district_name") else None,
+                baseline_area_ha_gt_010m=round(bv010, 2),
+                target_area_ha_gt_010m=round(tv010, 2),
+                delta_area_ha_gt_010m=d010,
+                baseline_area_ha_gt_050m=round(bv050, 2),
+                target_area_ha_gt_050m=round(tv050, 2),
+                delta_area_ha_gt_050m=d050,
+                baseline_max_depth_m=round(bv_max, 3),
+                target_max_depth_m=round(tv_max, 3),
+                delta_max_depth_m=d_max,
+                peak_lon=float(peak_lon_raw) if isinstance(peak_lon_raw, (int, float)) else None,
+                peak_lat=float(peak_lat_raw) if isinstance(peak_lat_raw, (int, float)) else None,
+            )
+        )
+
+    deltas.sort(
+        key=lambda item: (
+            -item.delta_area_ha_gt_010m,
+            -item.delta_area_ha_gt_050m,
+            -item.delta_max_depth_m,
+            item.village_name,
+        )
+    )
+
+    return ScenarioComparisonOut(
+        baseline_slug=baseline.slug,
+        baseline_title=baseline.title,
+        target_slug=target.slug,
+        target_title=target.title,
+        baseline_area_ha_gt_010m=round(b010, 2),
+        target_area_ha_gt_010m=round(t010, 2),
+        delta_area_ha_gt_010m=round(t010 - b010, 2),
+        delta_area_pct_gt_010m=_pct_delta(b010, t010),
+        baseline_area_ha_gt_050m=round(b050, 2),
+        target_area_ha_gt_050m=round(t050, 2),
+        delta_area_ha_gt_050m=round(t050 - b050, 2),
+        delta_area_pct_gt_050m=_pct_delta(b050, t050),
+        baseline_area_ha_gt_100m=round(b100, 2),
+        target_area_ha_gt_100m=round(t100, 2),
+        delta_area_ha_gt_100m=round(t100 - b100, 2),
+        delta_area_pct_gt_100m=_pct_delta(b100, t100),
+        baseline_max_depth_m=round(b_max, 3),
+        target_max_depth_m=round(t_max, 3),
+        delta_max_depth_m=round(t_max - b_max, 3),
+        baseline_mean_cn=round(b_cn, 2) if b_cn is not None else None,
+        target_mean_cn=round(t_cn, 2) if t_cn is not None else None,
+        delta_mean_cn=(
+            round(t_cn - b_cn, 2) if (b_cn is not None and t_cn is not None) else None
+        ),
+        baseline_mean_smax_mm=round(b_smax, 2) if b_smax is not None else None,
+        target_mean_smax_mm=round(t_smax, 2) if t_smax is not None else None,
+        landuse_change_summary=lu_summary,
+        villages_increased_count=increased_cnt,
+        villages=deltas,
+    )
+
+
+@router.get("/{slug_or_id}/compare", response_model=ApiResponse[ScenarioComparisonOut])
+def compare_scenarios(
+    slug_or_id: str,
+    baseline: str = Query(..., min_length=3, max_length=120),
+    _principal: AuthenticatedPrincipal | None = Depends(require_internal_read_access),
+    db: Session = Depends(get_db),
+) -> ApiResponse[ScenarioComparisonOut]:
+    """Compare a target 2D scenario (e.g. RTRW 2025 land-use change) against a baseline scenario."""
+    target_sc = _find_scenario(db, slug_or_id)
+    baseline_sc = _find_scenario(db, baseline)
+    return ApiResponse(data=compute_scenario_comparison(baseline_sc, target_sc))
 
 
 @router.get("/{slug_or_id}/point", response_model=ApiResponse[ScenarioPointQueryOut])

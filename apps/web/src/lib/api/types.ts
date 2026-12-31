@@ -833,6 +833,54 @@ export interface ScenarioPointQueryData {
   disclaimer: string;
 }
 
+export interface ScenarioVillageDelta {
+  area_id: string;
+  village_code: string;
+  village_name: string;
+  district_name: string | null;
+  baseline_area_ha_gt_010m: number;
+  target_area_ha_gt_010m: number;
+  delta_area_ha_gt_010m: number;
+  baseline_area_ha_gt_050m: number;
+  target_area_ha_gt_050m: number;
+  delta_area_ha_gt_050m: number;
+  baseline_max_depth_m: number;
+  target_max_depth_m: number;
+  delta_max_depth_m: number;
+  peak_lon: number | null;
+  peak_lat: number | null;
+}
+
+export interface ScenarioComparisonData {
+  baseline_slug: string;
+  baseline_title: string;
+  target_slug: string;
+  target_title: string;
+  baseline_area_ha_gt_010m: number;
+  target_area_ha_gt_010m: number;
+  delta_area_ha_gt_010m: number;
+  delta_area_pct_gt_010m: number | null;
+  baseline_area_ha_gt_050m: number;
+  target_area_ha_gt_050m: number;
+  delta_area_ha_gt_050m: number;
+  delta_area_pct_gt_050m: number | null;
+  baseline_area_ha_gt_100m: number;
+  target_area_ha_gt_100m: number;
+  delta_area_ha_gt_100m: number;
+  delta_area_pct_gt_100m: number | null;
+  baseline_max_depth_m: number;
+  target_max_depth_m: number;
+  delta_max_depth_m: number;
+  baseline_mean_cn: number | null;
+  target_mean_cn: number | null;
+  delta_mean_cn: number | null;
+  baseline_mean_smax_mm: number | null;
+  target_mean_smax_mm: number | null;
+  landuse_change_summary: Record<string, unknown>;
+  villages_increased_count: number;
+  villages: ScenarioVillageDelta[];
+}
+
 // ---------------------------------------------------------------------------
 // Real-time 7-day Weather & Rainfall Forecast (Official BMKG + Open-Meteo)
 // ---------------------------------------------------------------------------

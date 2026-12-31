@@ -1,8 +1,8 @@
 # Product Knowledge — Flood Intelligence Platform untuk Pemerintah Daerah (Pemda)
 
 > **Platform Geospasial Pendukung Keputusan Kerawanan Genangan, Paparan Aset, & Konteks Hidrologi Wilayah**  
-> **Versi Dokumen:** 2.3 (Diperbarui 31 Desember 2026: DEMNAS Resmi BIG 8 m + HAND Internal Lolos Sunset Gate ADR-037, Sempadan Sungai RTRW 2025 K09B, SFINCS 2D v2.5.0, & Cuaca Live BMKG 7 Hari)  
-> **Studi Kasus Pilot Berjalan:** Pemerintah Kabupaten Karawang & DAS Citarum *(14/14 dataset aktif: DEMNAS Resmi BIG 8 m, batas 309 desa, 5.674 segmen sungai utuh, Sempadan Sungai RTRW 2025 K09B, 301 kejadian BPBD, arsip Sentinel-1 9 tahun, CHIRPS 10 tahun, dan SFINCS 2D)*
+> **Versi Dokumen:** 2.4 (Diperbarui 31 Desember 2026: Infiltrasi Spasial SCS Curve Number Tanah USDA, Komparasi Alih Fungsi Lahan RTRW 2025, Validasi Spasial CSI, & DEMNAS Resmi BIG 8 m)  
+> **Studi Kasus Pilot Berjalan:** Pemerintah Kabupaten Karawang & DAS Citarum *(16/16 dataset aktif: DEMNAS Resmi BIG 8 m, Tanah USDA SCS-CN, batas 309 desa, 5.674 segmen sungai utuh, Sempadan Sungai RTRW 2025 K09B, 301 kejadian BPBD, arsip Sentinel-1 9 tahun, CHIRPS 10 tahun, dan 2 skenario pembanding SFINCS 2D)*
 
 ---
 
@@ -90,9 +90,11 @@ Menampilkan batas resmi Kabupaten, 30 Kecamatan, dan 309 Desa bersamaan dengan *
 
 ---
 
-### 4.3 Visualisasi Terrain 3D DEMNAS Resmi BIG 8 m & Simulasi 2D/3D SFINCS (`/map` & `/scenarios`)
+### 4.3 Visualisasi Terrain 3D DEMNAS Resmi BIG 8 m, SFINCS 2D SCS-CN, & Komparasi Alih Fungsi Lahan (`/map` & `/scenarios`)
 
-Memvisualisasikan relief topografi 3D langsung dari **DEMNAS Resmi BIG v1.0 (`Float32`, 8 m, `EGM2008`)** beserta perhitungan **HAND Internal** dari jaringan sungai resmi `D-09` (menutup 100% *Sunset Gate* lisensi non-komersial ADR-037 tanpa bergantung pada FABDEM maupun MERIT Hydro), disajikan melalui TiTiler Terrarium. Pada modul **`/scenarios` (FR-17 Tingkat C)**, solver perairan dangkal 2D **Deltares SFINCS v2.5.0** berjalan pada `235.861` sel aktif (grid 100 m, 96 jam kejadian Feb 2023) dengan ekstraksi *thalweg* 8 m, penembusan dek jembatan, dan eksklusi tambak permanen `D-15`, menghasilkan estimasi `17.011 ha` genangan daratan `> 0,10 m` (`14.947 ha > 0,50 m`, puncak kecepatan `3,30 m/s`, `80` desa terdampak, dengan titik terdalam Desa Medankarya `2,44 m`) dan tetap berstatus jujur **non-operasional / belum terkalibrasi** sampai data debit resmi BBWS (`D-11`/`D-20`) dan penampang tanggul (`D-21`) masuk.
+Memvisualisasikan relief topografi 3D langsung dari **DEMNAS Resmi BIG v1.0 (`Float32`, 8 m, `EGM2008`)** beserta perhitungan **HAND Internal** dari jaringan sungai resmi `D-09` (menutup 100% *Sunset Gate* lisensi non-komersial ADR-037), disajikan melalui TiTiler Terrarium. Pada modul **`/scenarios` (FR-17 Tingkat C)**, solver perairan dangkal 2D **Deltares SFINCS v2.5.0** berjalan pada `235.861` sel aktif (grid 100 m, 96 jam Feb 2023) dengan infiltrasi native **SCS Curve Number Method B** dari tekstur tanah **OpenLandMap USDA (`62,6%` HSG D, `36,8%` HSG C)** dan membandingkan **2 skenario**:
+- **Skenario Eksisting (`WorldCover`):** `37.981 ha` genangan `> 0,10 m`, `19.713 ha > 0,50 m`, validasi spasial eksploratif **`CSI 50,1%`** terhadap arsip Sentinel-1 10 m serta mencakup **`33/33` titik GPS survei BPBD** (`114/116` desa banjir terverifikasi BPBD).
+- **Skenario Alih Fungsi Lahan RTRW 2025 (`+40.474 ha` zona terbangun):** menurunkan kapasitas retensi tanah $S_{\max}$ zona konversi sebesar **`65,6%`** (`CN` naik `80,95` ke `92,49`) dan menambah luas genangan `> 0,10 m` sebesar **`+544 ha` (`+1,43%`)** serta genangan dalam `> 0,50 m` sebesar **`+976 ha` (`+4,95%`)** di **`65` desa** (tambahan terbesar: Wanasari Kec. Telukjambe Barat `+157 ha`, Kalihurip Kec. Cikampek `+129 ha`, dan Tegallega Kec. Ciampel `+123 ha`). Kedua skenario tetap berstatus jujur **non-operasional / belum terkalibrasi** sampai data debit resmi BBWS (`D-11`/`D-20`) dan penampang tanggul (`D-21`) masuk.
 
 ![Visualisasi 3D Terrain dan Ekstrusi Bangunan pada Poligon Titik Rawan](assets/03-map-3d-hotspot-buildings.png)
 

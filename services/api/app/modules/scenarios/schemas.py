@@ -164,3 +164,51 @@ class ScenarioPointQueryOut(BaseModel):
     calibration_status: CalibrationStatus
     is_operational: bool
     disclaimer: str
+
+
+class ScenarioVillageDeltaOut(BaseModel):
+    area_id: str
+    village_code: str
+    village_name: str
+    district_name: str | None = None
+    baseline_area_ha_gt_010m: float
+    target_area_ha_gt_010m: float
+    delta_area_ha_gt_010m: float
+    baseline_area_ha_gt_050m: float
+    target_area_ha_gt_050m: float
+    delta_area_ha_gt_050m: float
+    baseline_max_depth_m: float
+    target_max_depth_m: float
+    delta_max_depth_m: float
+    peak_lon: float | None = None
+    peak_lat: float | None = None
+
+
+class ScenarioComparisonOut(BaseModel):
+    baseline_slug: str
+    baseline_title: str
+    target_slug: str
+    target_title: str
+    baseline_area_ha_gt_010m: float
+    target_area_ha_gt_010m: float
+    delta_area_ha_gt_010m: float
+    delta_area_pct_gt_010m: float | None = None
+    baseline_area_ha_gt_050m: float
+    target_area_ha_gt_050m: float
+    delta_area_ha_gt_050m: float
+    delta_area_pct_gt_050m: float | None = None
+    baseline_area_ha_gt_100m: float
+    target_area_ha_gt_100m: float
+    delta_area_ha_gt_100m: float
+    delta_area_pct_gt_100m: float | None = None
+    baseline_max_depth_m: float
+    target_max_depth_m: float
+    delta_max_depth_m: float
+    baseline_mean_cn: float | None = None
+    target_mean_cn: float | None = None
+    delta_mean_cn: float | None = None
+    baseline_mean_smax_mm: float | None = None
+    target_mean_smax_mm: float | None = None
+    landuse_change_summary: dict[str, Any] = Field(default_factory=dict)
+    villages_increased_count: int
+    villages: list[ScenarioVillageDeltaOut] = Field(default_factory=list)

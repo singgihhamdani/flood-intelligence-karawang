@@ -84,16 +84,16 @@ function main() {
       category: "Hidrodinamika 2D · Deltares SFINCS",
       title: "Simulasi aliran banjir 96 jam dengan kedalaman dan kecepatan per titik",
       caption: "Halaman /scenarios menampilkan simulasi hujan lebat dan pasang 23 sampai 27 Feb 2023 pada grid 100 m.",
-      alt: "Tampilan halaman Simulasi Hidrodinamika 2D/3D Deltares SFINCS berbasis DEMNAS Resmi BIG 8 m pada Kabupaten Karawang dengan pembacaan kedalaman titik puncak Desa Medankarya sebesar 2,44 meter",
+      alt: "Tampilan halaman Simulasi Hidrodinamika 2D/3D Deltares SFINCS berbasis DEMNAS Resmi BIG 8 m dan SCS Curve Number dengan komparasi dampak alih fungsi lahan RTRW 2025 pada Kabupaten Karawang",
       summary:
-        "Menjalankan model fisika perairan dangkal 2D sungguhan di atas DEMNAS Resmi BIG 8 m pada 235.861 sel aktif Kabupaten Karawang. Pengguna dapat memutar 17 langkah waktu (per 6 jam), melihat relief 3D, dan mengklik desa atau titik mana pun untuk membaca kedalaman air serta kecepatan aliran.",
+        "Menjalankan model fisika perairan dangkal 2D sungguhan di atas DEMNAS Resmi BIG 8 m dengan infiltrasi SCS Curve Number (tanah OpenLandMap USDA HSG C-D) pada 235.861 sel aktif untuk membandingkan kondisi eksisting vs skenario alih fungsi kawasan terbangun RTRW 2025.",
       highlights: [
-        "Simulasi daratan (tambak permanen D-15 dikecualikan) menghasilkan 17.011 ha tergenang di atas 0,10 m dan 14.947 ha di atas 0,50 m dengan kecepatan puncak 3,30 m/s pada 80 desa terdampak.",
-        "Mengklik baris Desa Medankarya langsung memusatkan peta ke titik terdalam desa (2,44 m, kecepatan 0,27 m/s, kelas Tinggi).",
+        "Konversi 40.474 ha zona terbangun RTRW 2025 menurunkan retensi tanah 65,6% (CN 80,95 menjadi 92,49) dan menambah genangan dalam >0,50 m sebesar +976 ha (+4,95%) di 65 desa, terbesar di Wanasari (+157 ha), Kalihurip (+129 ha), dan Tegallega (+123 ha).",
+        "Panel validasi spasial eksploratif mencatat CSI 50,1% (POD 100%, FAR 49,9%) terhadap arsip Sentinel-1 10 m dan mencakup 33/33 titik GPS survei BPBD.",
         "Banner status non-operasional tampil otomatis di atas peta sampai data debit resmi BBWS Citarum dan profil tanggul masuk.",
       ],
       techNote:
-        "Dijalankan dengan Deltares SFINCS v2.5.0 via Docker (dt rata-rata 5,854 detik, nol NaN) menggunakan ekstraksi thalweg 8 m dan penembusan dek jembatan. Keluaran NetCDF dikonversi menjadi 19 raster Float32 COG tervalidasi rio-cogeo dengan kontrak engine-agnostic yang siap menerima impor HEC-RAS 2D dari BBWS Citarum.",
+        "Dijalankan dengan Deltares SFINCS v2.5.0 via Docker (dt rata-rata 5,844 detik, nol NaN) menggunakan infiltrasi SCS-CN Method B (smaxfile, sefffile, ksfile) dan ekstraksi thalweg 8 m. Keluaran NetCDF dikonversi menjadi 19 raster Float32 COG per skenario dengan kontrak engine-agnostic siap impor HEC-RAS 2D.",
     },
     {
       id: "map",
@@ -165,21 +165,21 @@ function main() {
         "Daftar 5 desa teratas dapat diklik untuk langsung membuka fokus lokasi pada peta 3D.",
       ],
       techNote:
-        "Seluruh kartu indikator ditarik langsung dari endpoint FastAPI + PostGIS (bukan angka statis) dan disertai panel kesiapan layanan yang memantau database, TiTiler, serta kelengkapan 14/14 dataset aktif.",
+        "Seluruh kartu indikator ditarik langsung dari endpoint FastAPI + PostGIS (bukan angka statis) dan disertai panel kesiapan layanan yang memantau database, TiTiler, serta kelengkapan 16/16 dataset aktif.",
     },
     {
       id: "catalog",
       shotKey: "catalog",
       tab: "Katalog Data",
       category: "Tata Kelola & Jejak Audit",
-      title: "Inventaris transparan 14 dataset aktif lengkap dengan lisensi dan QA",
+      title: "Inventaris transparan 16 dataset aktif lengkap dengan lisensi dan QA",
       caption: "Halaman /data mencatat penyedia, CRS, resolusi, lisensi, dan batasan ilmiah setiap dataset.",
-      alt: "Halaman Katalog Data menampilkan 14 dataset terimpor lengkap dengan status QA, asal data, lisensi, dan batasan penggunaan ilmiah",
+      alt: "Halaman Katalog Data menampilkan 16 dataset terimpor lengkap dengan status QA, asal data, lisensi, dan batasan penggunaan ilmiah",
       summary:
-        "Memudahkan instansi pemerintah memeriksa asal-usul setiap layer sebelum digunakan dalam rapat perencanaan, termasuk verifikasi bahwa gerbang lisensi non-komersial telah ditutup oleh DEMNAS Resmi BIG 8 m.",
+        "Memudahkan instansi pemerintah memeriksa asal-usul setiap layer sebelum digunakan dalam rapat perencanaan, termasuk verifikasi DEMNAS Resmi BIG 8 m, Tanah USDA SCS-CN, Sempadan K09B, dan 2 skenario SFINCS 2D.",
       highlights: [
-        "Menampilkan penyedia, sistem koordinat, resolusi spasial, rentang waktu, dan status uji kualitas untuk seluruh 14 dataset aktif.",
-        "Mencatat penutupan sunset gate ADR-037 secara terbuka: 10/10 lembar DEMNAS Resmi BIG 8 m + HAND Internal serta Sempadan Sungai RTRW 2025 (K09B) sudah aktif.",
+        "Menampilkan penyedia, sistem koordinat, resolusi spasial, rentang waktu, dan status uji kualitas untuk seluruh 16 dataset aktif.",
+        "Mencatat penutupan sunset gate ADR-037 secara terbuka: 10/10 lembar DEMNAS Resmi BIG 8 m + HAND Internal, Tanah USDA SCS-CN, serta Sempadan Sungai RTRW 2025 (K09B) sudah aktif.",
         "Terhubung dengan kontrol peran (Admin, Analyst, Operator, Viewer) dan pencatatan jejak audit verifikasi.",
       ],
       techNote:
@@ -1387,7 +1387,7 @@ function main() {
               />
             </button>
             <figcaption class="shot-caption">
-              <span>Simulasi 2D/3D Deltares SFINCS berbasis DEMNAS BIG 8 m (grid 100 m, 96 jam) dengan inspeksi kedalaman Desa Medankarya 2,44 m.</span>
+              <span>Simulasi 2D/3D Deltares SFINCS (DEMNAS BIG 8 m + SCS Curve Number) dengan komparasi alih fungsi lahan RTRW 2025 (+976 ha genangan dalam).</span>
               <span class="shot-zoom-hint" aria-hidden="true">Klik untuk perbesar</span>
             </figcaption>
           </figure>
@@ -1405,9 +1405,9 @@ function main() {
             <div class="metric-src">10/10 NLP Float32 · Lolos Sunset Gate</div>
           </div>
           <div>
-            <div class="metric-val">235.861 sel</div>
-            <div class="metric-lbl">Simulasi Fisika SFINCS 2D</div>
-            <div class="metric-src">Grid 100 m · 17 langkah waktu (6 jam)</div>
+            <div class="metric-val">+976 ha</div>
+            <div class="metric-lbl">Dampak Alih Fungsi RTRW (&gt;0,5 m)</div>
+            <div class="metric-src">SFINCS SCS-CN · 65 desa naik · CSI 50,1%</div>
           </div>
           <div>
             <div class="metric-val">3.621 hari</div>
@@ -1622,10 +1622,10 @@ function main() {
               Keluaran mentah Deltares SFINCS v2.5.0 menyertakan sel batas Laut Jawa dan nilai non-aktif (-99999). Konverter membaca koordinat 2D x/y secara langsung, menyaring wilayah daratan resmi Karawang, dan menyimpan 19 Float32 COG plus koordinat puncak tiap desa.
             </p>
             <div class="challenge-outcome">
-              Sel aktif: 235.861 (100 m)<br />
-              Stabilitas CFL: dt 5,854 dtk<br />
-              Luas &gt;0,1 m: 17.011 ha<br />
-              Tile TiTiler: HTTP 200 PNG
+              Sel aktif: 235.861 (SCS-CN)<br />
+              Stabilitas CFL: dt 5,844 dtk<br />
+              Dampak RTRW &gt;0,5 m: +976 ha<br />
+              Validasi spasial: CSI 50,1%
             </div>
           </article>
 
@@ -1637,7 +1637,7 @@ function main() {
             <div class="challenge-outcome">
               Titik pantau: 5 stasiun DAS<br />
               Cache respons: TTL 15 menit<br />
-              Tes otomatis: 108 + 43 lulus
+              Tes otomatis: 109 + 43 lulus
             </div>
           </article>
         </div>

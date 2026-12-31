@@ -4,7 +4,9 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   Box,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Crosshair,
@@ -32,6 +34,7 @@ import {
   type ScenarioTimeMode,
 } from "@/features/scenarios/scenario-helpers";
 import {
+  useScenarioComparison,
   useScenarioDetail,
   useScenarioPointQuery,
   useScenarios,
@@ -110,6 +113,33 @@ export function ScenariosPageClient() {
     selectedPoint,
     timeMode === "frame" && activeFrame ? activeFrame.frame_index : null,
   );
+
+  // Pair baseline (existing) vs land-use change scenario when >= 2 scenarios exist
+  const comparisonPair = useMemo(() => {
+    if (scenarios.length < 2) {
+      return null;
+    }
+    const baseline =
+      scenarios.find((s) => s.slug === "karawang-sfincs-feb2023-pilot") ??
+      scenarios.find((s) => s.scenario_category !== "intervention_test") ??
+      scenarios[0];
+    if (!baseline) {
+      return null;
+    }
+    const target =
+      scenarios.find((s) => s.slug === "karawang-sfincs-feb2023-rtrw2025") ??
+      scenarios.find((s) => s.slug !== baseline.slug);
+    if (!target || baseline.slug === target.slug) {
+      return null;
+    }
+    return { baselineSlug: baseline.slug, targetSlug: target.slug };
+  }, [scenarios]);
+
+  const comparisonQuery = useScenarioComparison(
+    comparisonPair?.targetSlug ?? null,
+    comparisonPair?.baselineSlug ?? null,
+  );
+  const comparison = comparisonQuery.data ?? null;
 
   const filteredVillages = useMemo(() => {
     const list = scenario?.village_impacts ?? [];
@@ -730,8 +760,290 @@ export function ScenariosPageClient() {
               </div>
             </div>
           )}
+
+          {/* 3. Exploratory Spatial Validation (POD / FAR / CSI vs Sentinel-1 & BPBD) */}
+          {scenario &&
+            (() => {
+              const vm = scenario.validation_metrics ?? {};
+              const s1 =
+                typeof vm.sentinel1_spatial === "object" && vm.sentinel1_spatial !== null
+                  ? (vm.sentinel1_spatial as Record<string, unknown>)
+                  : null;
+              const bpbd =
+                typeof vm.bpbd_ground_truth === "object" && vm.bpbd_ground_truth !== null
+                  ? (vm.bpbd_ground_truth as Record<string, unknown>)
+                  : null;
+              if (!s1 && !bpbd) {
+                return null;
+              }
+              const pct = (v: unknown) =>
+                typeof v === "number" ? `${formatNumberId(v * 100, 1)}%` : "-";
+              return (
+                <div className="rounded-lg border border-slate-200 bg-white p-4">
+                  <div className="flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4 text-teal-700" aria-hidden="true" />
+                    <h2 className="text-sm font-semibold text-slate-900">
+                      Evaluasi Validasi Spasial (Eksploratif)
+                    </h2>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Kesesuaian pola genangan model terhadap arsip Sentinel-1 10 m dan survei BPBD.
+                  </p>
+
+                  {s1 && (
+                    <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                      <div
+                        className="rounded-md bg-slate-50 p-2"
+                        title="POD (Probability of Detection / Hit Rate): persentase area genangan Sentinel-1 yang berhasil tertangkap oleh model 2D."
+                      >
+                        <div className="text-[10px] font-medium text-slate-500 underline decoration-dotted underline-offset-2">
+                          POD (Hit)
+                        </div>
+                        <div className="mt-0.5 text-sm font-bold tabular-nums text-slate-900">
+                          {pct(s1.pod_hit_rate)}
+                        </div>
+                      </div>
+                      <div
+                        className="rounded-md bg-slate-50 p-2"
+                        title="FAR (False Alarm Ratio): proporsi sel basah model yang tidak tercatat sebagai genangan terbuka pada arsip Sentinel-1."
+                      >
+                        <div className="text-[10px] font-medium text-slate-500 underline decoration-dotted underline-offset-2">
+                          FAR
+                        </div>
+                        <div className="mt-0.5 text-sm font-bold tabular-nums text-slate-900">
+                          {pct(s1.far_false_alarm_ratio)}
+                        </div>
+                      </div>
+                      <div
+                        className="rounded-md bg-slate-50 p-2"
+                        title="CSI (Critical Success Index): rasio irisan tepat H / (H + M + F) yang menilai kecocokan spasial sekaligus menghukum false alarm."
+                      >
+                        <div className="text-[10px] font-medium text-slate-500 underline decoration-dotted underline-offset-2">
+                          CSI
+                        </div>
+                        <div className="mt-0.5 text-sm font-bold tabular-nums text-teal-800">
+                          {pct(s1.csi_critical_success_index)}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {bpbd && (
+                    <dl className="mt-3 divide-y divide-slate-100 border-t border-slate-100 pt-2 text-xs">
+                      <div className="flex items-center justify-between py-1.5">
+                        <dt className="text-slate-600">Titik GPS BPBD tercakup (&le;250 m)</dt>
+                        <dd className="font-semibold tabular-nums text-slate-900">
+                          {String(bpbd.exact_gps_points_hit_250m ?? "-")}/
+                          {String(bpbd.exact_gps_points_total ?? "-")} (
+                          {pct(bpbd.exact_gps_hit_rate)})
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between py-1.5">
+                        <dt className="text-slate-600">Desa banjir BPBD terverifikasi</dt>
+                        <dd className="font-semibold tabular-nums text-slate-900">
+                          {String(bpbd.bpbd_verified_villages_hit ?? "-")}/
+                          {String(bpbd.bpbd_verified_villages_total ?? "-")} (
+                          {pct(bpbd.bpbd_village_hit_rate)})
+                        </dd>
+                      </div>
+                    </dl>
+                  )}
+                </div>
+              );
+            })()}
         </aside>
       </div>
+
+      {/* Land-Use Change What-If Comparison Panel (Baseline vs RTRW 2025 SCS-CN) */}
+      {comparison && (
+        <section
+          aria-label="Komparasi dampak alih fungsi lahan"
+          className="rounded-lg border border-slate-200 bg-white p-4"
+        >
+          <div className="flex flex-col gap-2 border-b border-slate-200 pb-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <ArrowLeftRight className="h-4 w-4 text-blue-700" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Komparasi Dampak Alih Fungsi Lahan (Eksisting vs RTRW 2025 · SCS Curve Number)
+                </h2>
+              </div>
+              <p className="mt-0.5 text-xs text-slate-600">
+                Membandingkan hujan Februari 2023 yang identik pada tutupan lahan eksisting
+                (WorldCover) vs skenario terbangun penuh zona permukiman &amp; industri RTRW 2025 di
+                atas tanah OpenLandMap USDA (HSG C-D).
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedSlug(comparison.baseline_slug)}
+                className={`min-h-9 cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  activeSlug === comparison.baseline_slug
+                    ? "bg-blue-700 text-white"
+                    : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                Lihat Eksisting
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedSlug(comparison.target_slug)}
+                className={`min-h-9 cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  activeSlug === comparison.target_slug
+                    ? "bg-blue-700 text-white"
+                    : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                Lihat RTRW 2025
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3">
+              <div className="text-[11px] font-medium text-slate-600">
+                Zona Konversi ke Terbangun (RTRW)
+              </div>
+              <div className="mt-1 text-lg font-bold tabular-nums text-slate-900">
+                {typeof comparison.landuse_change_summary.converted_to_builtup_ha === "number"
+                  ? `${formatNumberId(comparison.landuse_change_summary.converted_to_builtup_ha, 0)} ha`
+                  : "-"}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500">
+                Retensi tanah zona konversi turun{" "}
+                {typeof comparison.landuse_change_summary
+                  .smax_retention_drop_in_converted_zone_pct === "number"
+                  ? `${formatNumberId(comparison.landuse_change_summary.smax_retention_drop_in_converted_zone_pct, 1)}%`
+                  : "-"}
+              </div>
+            </div>
+
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3">
+              <div className="text-[11px] font-medium text-slate-600">
+                Rata-rata SCS Curve Number (CN)
+              </div>
+              <div className="mt-1 text-lg font-bold tabular-nums text-slate-900">
+                {comparison.baseline_mean_cn !== null && comparison.target_mean_cn !== null
+                  ? `${formatNumberId(comparison.baseline_mean_cn, 2)} -> ${formatNumberId(comparison.target_mean_cn, 2)}`
+                  : "-"}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500">
+                Simpanan tanah S_max:{" "}
+                {comparison.baseline_mean_smax_mm !== null &&
+                comparison.target_mean_smax_mm !== null
+                  ? `${formatNumberId(comparison.baseline_mean_smax_mm, 1)} -> ${formatNumberId(comparison.target_mean_smax_mm, 1)} mm`
+                  : "-"}
+              </div>
+            </div>
+
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3">
+              <div className="text-[11px] font-medium text-slate-600">
+                Selisih Luas Genangan (&gt; 0,10 m)
+              </div>
+              <div
+                className={`mt-1 text-lg font-bold tabular-nums ${
+                  comparison.delta_area_ha_gt_010m > 0 ? "text-amber-800" : "text-slate-900"
+                }`}
+              >
+                {comparison.delta_area_ha_gt_010m >= 0 ? "+" : ""}
+                {formatNumberId(comparison.delta_area_ha_gt_010m, 1)} ha
+                {comparison.delta_area_pct_gt_010m !== null && (
+                  <span className="ml-1 text-xs font-semibold">
+                    ({comparison.delta_area_pct_gt_010m >= 0 ? "+" : ""}
+                    {formatNumberId(comparison.delta_area_pct_gt_010m, 1)}%)
+                  </span>
+                )}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500">
+                {formatNumberId(comparison.baseline_area_ha_gt_010m, 0)} ha -&gt;{" "}
+                {formatNumberId(comparison.target_area_ha_gt_010m, 0)} ha
+              </div>
+            </div>
+
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3">
+              <div className="text-[11px] font-medium text-slate-600">
+                Selisih Genangan Dalam (&gt; 0,50 m)
+              </div>
+              <div
+                className={`mt-1 text-lg font-bold tabular-nums ${
+                  comparison.delta_area_ha_gt_050m > 0 ? "text-rose-700" : "text-slate-900"
+                }`}
+              >
+                {comparison.delta_area_ha_gt_050m >= 0 ? "+" : ""}
+                {formatNumberId(comparison.delta_area_ha_gt_050m, 1)} ha
+                {comparison.delta_area_pct_gt_050m !== null && (
+                  <span className="ml-1 text-xs font-semibold">
+                    ({comparison.delta_area_pct_gt_050m >= 0 ? "+" : ""}
+                    {formatNumberId(comparison.delta_area_pct_gt_050m, 1)}%)
+                  </span>
+                )}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500">
+                {comparison.villages_increased_count} desa mengalami kenaikan genangan
+              </div>
+            </div>
+          </div>
+
+          {comparison.villages.filter((v) => v.delta_area_ha_gt_010m > 0).length > 0 && (
+            <div className="mt-4 overflow-x-auto">
+              <h3 className="mb-2 text-xs font-semibold text-slate-800">
+                Desa dengan Tambahan Luas Genangan Terbesar Akibat Alih Fungsi Lahan (Top 8)
+              </h3>
+              <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                    <th className="px-3 py-2 font-semibold">Desa / Kelurahan</th>
+                    <th className="px-3 py-2 font-semibold">Kecamatan</th>
+                    <th className="px-3 py-2 text-right font-semibold">Eksisting &gt;0,10 m</th>
+                    <th className="px-3 py-2 text-right font-semibold">RTRW 2025 &gt;0,10 m</th>
+                    <th className="px-3 py-2 text-right font-semibold">Selisih (&Delta; ha)</th>
+                    <th className="px-3 py-2 text-right font-semibold">Selisih Maks (&Delta; m)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {comparison.villages
+                    .filter((v) => v.delta_area_ha_gt_010m > 0)
+                    .slice(0, 8)
+                    .map((row) => (
+                      <tr key={row.area_id} className="hover:bg-blue-50/50">
+                        <td className="px-3 py-2 font-medium">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedSlug(comparison.target_slug);
+                              setSelectedVillageId(row.area_id);
+                              if (row.peak_lon !== null && row.peak_lat !== null) {
+                                setSelectedPoint({ lon: row.peak_lon, lat: row.peak_lat });
+                              }
+                            }}
+                            className="cursor-pointer font-semibold text-blue-700 hover:underline"
+                          >
+                            {row.village_name}
+                          </button>
+                        </td>
+                        <td className="px-3 py-2 text-slate-600">{row.district_name ?? "-"}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-slate-700">
+                          {formatNumberId(row.baseline_area_ha_gt_010m, 1)} ha
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums font-medium text-slate-900">
+                          {formatNumberId(row.target_area_ha_gt_010m, 1)} ha
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums font-semibold text-amber-800">
+                          +{formatNumberId(row.delta_area_ha_gt_010m, 1)} ha
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums text-slate-800">
+                          {row.delta_max_depth_m >= 0 ? "+" : ""}
+                          {formatNumberId(row.delta_max_depth_m, 2)} m
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Lower Full-Width Table: Simulated Inundation Impact by Village */}
       {scenario && (

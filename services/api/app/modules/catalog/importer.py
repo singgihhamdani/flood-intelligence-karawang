@@ -1473,6 +1473,25 @@ def _infer_external_dataset_meta(verified: VerifiedManifest) -> dict[str, Any]:
             "citation": citation,
             "units": "mm/day",
         }
+    if "soil-usda-scs-cn" in slug:
+        return {
+            "name": "Tekstur Tanah USDA (HSG A-D) & SCS Curve Number (Eksisting vs RTRW 2025)",
+            "description": (
+                "Kumpulan COG 20 m EPSG:32748: kelompok tanah hidrologi (HSG A-D), konduktivitas "
+                "hidrolik jenuh Ks (mm/jam), serta peta SCS Curve Number (AMC-II) kondisi tutupan "
+                "lahan eksisting (WorldCover) dan skenario alih fungsi kawasan terbangun RTRW 2025."
+            ),
+            "provider": "OpenLandMap USDA Soil Texture (0 cm, 250 m), ESA WorldCover & RTRW 2025",
+            "source_reference": source_ref,
+            "data_type": "raster",
+            "layer_group": "elevation_terrain",
+            "analysis_type": "terrain",
+            "resolution_note": "Grid 20 m EPSG:32748 (tanah asli 250 m, tutupan lahan 10-20 m)",
+            "temporal_resolution": "static",
+            "license": license_text,
+            "citation": citation,
+            "units": "CN / mm/hr",
+        }
     if "s1-inundation-archive" in slug:
         return {
             "name": "Arsip Deteksi Anomali Genangan Sentinel-1 & Konteks Lahan (3 Tahun)",
@@ -1763,6 +1782,84 @@ def _register_n2_raster_layers(
             actor_user_id=actor_user_id,
         )
         updated.append(layer.slug)
+    cn_base_asset = asset_by_filename.get("cn_baseline_existing_20m_32748.tif")
+    if cn_base_asset is not None:
+        tile_url = (
+            f"/tiles/assets/{cn_base_asset.id}/tiles/WebMercatorQuad/{{z}}/{{x}}/{{y}}.png"
+            "?rescale=55,98&colormap_name=ylorrd"
+        )
+        layer = _upsert_map_layer(
+            db,
+            slug="karawang-scs-cn-baseline",
+            name="SCS Curve Number (CN) — Kondisi Eksisting (Tanah USDA)",
+            group_code="elevation_terrain",
+            dataset=dataset,
+            current_asset_id=cn_base_asset.id,
+            layer_type="raster_tiles",
+            source_config={
+                "asset_id": str(cn_base_asset.id),
+                "tile_url_template": tile_url,
+                "tile_size": 256,
+            },
+            style={"rescale": "55,98", "colormap_name": "ylorrd"},
+            legend={
+                "title": "SCS Curve Number (AMC-II)",
+                "unit": "CN",
+                "items": [
+                    {"label": "< 75 (daya resap sedang)", "color": "#FEF08A", "swatch": "fill"},
+                    {"label": "75-85 (sawah / lempung C-D)", "color": "#FB923C", "swatch": "fill"},
+                    {"label": "88-93 (kawasan terbangun)", "color": "#DC2626", "swatch": "fill"},
+                    {"label": "98 (badan air / tambak)", "color": "#7F1D1D", "swatch": "fill"},
+                ],
+            },
+            default_visible=False,
+            default_opacity=0.68,
+            sort_order=35,
+            actor_user_id=actor_user_id,
+        )
+        updated.append(layer.slug)
+
+    cn_rtrw_asset = asset_by_filename.get("cn_rtrw2025_landuse_change_20m_32748.tif")
+    if cn_rtrw_asset is not None:
+        tile_url = (
+            f"/tiles/assets/{cn_rtrw_asset.id}/tiles/WebMercatorQuad/{{z}}/{{x}}/{{y}}.png"
+            "?rescale=55,98&colormap_name=ylorrd"
+        )
+        layer = _upsert_map_layer(
+            db,
+            slug="karawang-scs-cn-rtrw2025",
+            name="SCS Curve Number (CN) — Skenario Alih Fungsi RTRW 2025",
+            group_code="elevation_terrain",
+            dataset=dataset,
+            current_asset_id=cn_rtrw_asset.id,
+            layer_type="raster_tiles",
+            source_config={
+                "asset_id": str(cn_rtrw_asset.id),
+                "tile_url_template": tile_url,
+                "tile_size": 256,
+            },
+            style={"rescale": "55,98", "colormap_name": "ylorrd"},
+            legend={
+                "title": "SCS Curve Number (RTRW 2025)",
+                "unit": "CN",
+                "items": [
+                    {"label": "< 75 (daya resap sedang)", "color": "#FEF08A", "swatch": "fill"},
+                    {"label": "75-85 (sawah KP2B)", "color": "#FB923C", "swatch": "fill"},
+                    {
+                        "label": "88-93 (rencana terbangun RTRW)",
+                        "color": "#DC2626",
+                        "swatch": "fill",
+                    },
+                    {"label": "98 (badan air / tambak)", "color": "#7F1D1D", "swatch": "fill"},
+                ],
+            },
+            default_visible=False,
+            default_opacity=0.68,
+            sort_order=36,
+            actor_user_id=actor_user_id,
+        )
+        updated.append(layer.slug)
+
     return updated
 
 

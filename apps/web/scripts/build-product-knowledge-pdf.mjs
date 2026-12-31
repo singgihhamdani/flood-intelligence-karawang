@@ -539,7 +539,7 @@ function buildHtml(shots) {
 </head>
 <body>
   <div class="screen-bar">
-    <span><strong>Product Knowledge Pemda (A4)</strong> · Flood Intelligence Platform v2.3</span>
+    <span><strong>Product Knowledge Pemda (A4)</strong> · Flood Intelligence Platform v2.4</span>
     <button type="button" onclick="window.print()">Cetak / Simpan PDF (A4)</button>
   </div>
 
@@ -559,7 +559,7 @@ function buildHtml(shots) {
           <img src="${shots.scenarios}" alt="Tampilan Simulasi Hidrodinamika 2D/3D Deltares SFINCS Kabupaten Karawang" />
         </div>
         <div class="cover-caption">
-          Tangkapan layar aktual dari instans aplikasi aktif: Simulasi Hidrodinamika 2D/3D Deltares SFINCS berbasis DEMNAS Resmi BIG 8 m (grid 100 m, 96 jam) dengan inspeksi titik terdalam Desa Medankarya sebesar 2,44 m.
+          Tangkapan layar aktual dari instans aplikasi aktif: Simulasi Hidrodinamika 2D/3D Deltares SFINCS (DEMNAS Resmi BIG 8 m + SCS Curve Number USDA) lengkap dengan komparasi dampak alih fungsi lahan RTRW 2025 (+976 ha genangan dalam pada 65 desa).
         </div>
       </div>
 
@@ -575,9 +575,9 @@ function buildHtml(shots) {
           <div class="stat-sub">10/10 NLP · Lolos Sunset Gate</div>
         </div>
         <div>
-          <div class="stat-num">235.861 sel</div>
-          <div class="stat-lbl">Simulasi SFINCS 2D</div>
-          <div class="stat-sub">17 langkah waktu + 3D</div>
+          <div class="stat-num">+976 ha</div>
+          <div class="stat-lbl">Dampak RTRW (&gt;0,50 m)</div>
+          <div class="stat-sub">SFINCS SCS-CN · 65 desa naik</div>
         </div>
         <div>
           <div class="stat-num">7.202 ha</div>
@@ -591,11 +591,11 @@ function buildHtml(shots) {
           <dt>Target Perangkat Daerah (OPD)</dt>
           <dd>BPBD, Bappeda, Dinas PUPR / SDA, Dinas Pertanian, Dinkes, Disdik, dan Diskominfo (Walidata Satu Data)</dd>
           <dt>Studi Kasus Pilot Berjalan</dt>
-          <dd>Pemerintah Kabupaten Karawang &amp; DAS Citarum (14/14 dataset aktif: DEMNAS Resmi BIG 8 m + RTRW 2025 K09B + BPBD + SFINCS 2D)</dd>
+          <dd>Pemerintah Kabupaten Karawang &amp; DAS Citarum (16/16 dataset aktif: DEMNAS BIG 8 m, Tanah USDA SCS-CN, Sempadan K09B, BPBD, &amp; SFINCS 2D)</dd>
         </dl>
         <dl style="margin:0;">
           <dt>Versi Dokumen &amp; Tanggal</dt>
-          <dd>Versi 2.3 · 31 Desember 2026</dd>
+          <dd>Versi 2.4 · 31 Desember 2026</dd>
           <dt>Penyusun &amp; Kontak Demo</dt>
           <dd>Singgih Hamdani<br />singgihhamdani4@gmail.com</dd>
         </dl>
@@ -607,7 +607,7 @@ function buildHtml(shots) {
   <section class="sheet">
     <div class="page-header">
       <strong>Flood Intelligence Platform untuk Pemerintah Daerah</strong>
-      <span>Product Knowledge v2.3</span>
+      <span>Product Knowledge v2.4</span>
     </div>
 
     <div class="page-content">
@@ -811,9 +811,9 @@ function buildHtml(shots) {
       <div class="soft-panel">
         <h3 class="sub-title">Status Kesiapan Teknis yang Sudah Teruji pada Pilot Karawang</h3>
         <div class="three-col" style="font-size:8.3pt;color:var(--ink-2);">
-          <div><strong>Backend &amp; Geoprocessing:</strong> 108 tes unit pytest lulus 100%, linting ruff bersih, validasi tipe mypy strict 0 error, serta impor CLI idempoten.</div>
+          <div><strong>Backend &amp; Geoprocessing:</strong> 109 tes unit pytest lulus 100%, linting ruff bersih, validasi tipe mypy strict 0 error, serta impor CLI idempoten.</div>
           <div><strong>Frontend &amp; Peta Web:</strong> 17 halaman Next.js terkompilasi bersih, 43 tes Vitest lulus, peta MapLibre 2D/3D responsif desktop dan ponsel.</div>
-          <div><strong>Model Fisika &amp; Cuaca Live:</strong> Deltares SFINCS v2.5.0 pada DEMNAS BIG 8 m stabil (dt 5,854 dtk, nol NaN) serta proxy cuaca BMKG + Open-Meteo berjalan langsung.</div>
+          <div><strong>Model Fisika &amp; Alih Fungsi Lahan:</strong> Deltares SFINCS v2.5.0 memakai infiltrasi SCS Curve Number (tanah USDA) stabil (dt 5,844 dtk) pada 2 skenario pembanding.</div>
         </div>
       </div>
     </div>
@@ -911,18 +911,18 @@ function buildHtml(shots) {
           <div class="mod-shot">
             <img src="${shots.scenarios}" alt="Simulasi Hidrodinamika 2D/3D Deltares SFINCS Kabupaten Karawang" />
           </div>
-          <div class="mod-cap">Halaman /scenarios: pemutar 17 langkah waktu (6 jam), pilihan kedalaman/kecepatan, mode 3D DEMNAS 8 m, dan inspeksi Desa Medankarya.</div>
+          <div class="mod-cap">Halaman /scenarios: pemutar 17 langkah waktu, mode 3D DEMNAS 8 m, validasi spasial CSI, dan komparasi alih fungsi lahan RTRW 2025.</div>
         </div>
         <div>
-          <div class="mod-tag">MODUL 03 · /scenarios · FR-17 TINGKAT C</div>
-          <h3 class="mod-title">Simulasi Hidrodinamika 2D/3D (SFINCS &amp; Siap HEC-RAS 2D)</h3>
+          <div class="mod-tag">MODUL 03 · /scenarios · SCS-CN &amp; WHAT-IF RTRW</div>
+          <h3 class="mod-title">Simulasi 2D/3D SFINCS &amp; Dampak Alih Fungsi Lahan</h3>
           <p class="mod-desc">
-            Menjalankan solver perairan dangkal 2D nyata (Deltares SFINCS v2.5.0) pada 235.861 sel aktif berbasis DEMNAS Resmi BIG 8 m (grid 100 m, 96 jam Feb 2023) untuk menghitung kedalaman h(t) dan kecepatan v(t).
+            Menjalankan solver Deltares SFINCS v2.5.0 pada 235.861 sel (DEMNAS BIG 8 m + infiltrasi SCS Curve Number dari tanah OpenLandMap USDA HSG C-D) untuk membandingkan kondisi eksisting vs alih fungsi zona terbangun RTRW 2025 (40.474 ha).
           </p>
           <ul class="mod-bullets">
-            <li>Hasil daratan terukur (tambak permanen D-15 dikecualikan): 17.011 ha &gt;0,10 m, 14.947 ha &gt;0,50 m, kecepatan puncak 3,30 m/s, dengan titik terdalam Desa Medankarya 2,44 m (80 desa terdampak).</li>
-            <li>Ekstraksi thalweg 8 m dan penembusan dek jembatan menjaga kontinuitas alur Ci Tarum, Ci Beet, dan Ci Lamaya tanpa sumbatan buatan.</li>
-            <li>Pengunci database dan banner status non-operasional tetap tampil hingga kalibrasi debit resmi BBWS (D-11/D-20) dan penampang tanggul (D-21) selesai.</li>
+            <li>Konversi RTRW 2025 menurunkan retensi tanah zona terbangun 65,6% (CN 80,95 ke 92,49) dan menambah genangan dalam &gt;0,50 m sebesar +976 ha (+4,95%) di 65 desa (tertinggi Wanasari +157 ha, Kalihurip +129 ha, Tegallega +123 ha).</li>
+            <li>Dilengkapi evaluasi spasial eksploratif CSI 50,1% vs Sentinel-1 10 m dan cakupan 33/33 titik GPS survei BPBD.</li>
+            <li>Banner non-operasional tetap terkunci hingga kalibrasi debit BBWS (D-11/D-20) dan tanggul (D-21) selesai.</li>
           </ul>
         </div>
       </article>

@@ -31,6 +31,7 @@ import type {
   RainfallTimeseriesData,
   RainfallZonesData,
   RegionCurrent,
+  ScenarioComparisonData,
   ScenarioDetailData,
   ScenarioListData,
   ScenarioPointQueryData,
@@ -682,6 +683,22 @@ export function useScenarioPointQuery(
     },
     enabled: Boolean(slug && point),
     staleTime: 15 * 1000,
+    retry: false,
+  });
+}
+
+export function useScenarioComparison(
+  targetSlug: string | null,
+  baselineSlug: string | null,
+) {
+  return useQuery<ScenarioComparisonData>({
+    queryKey: ["scenarios", "compare", targetSlug, baselineSlug],
+    queryFn: () =>
+      apiFetch<ScenarioComparisonData>(
+        `/api/v1/scenarios/${encodeURIComponent(targetSlug!)}/compare?baseline=${encodeURIComponent(baselineSlug!)}`,
+      ),
+    enabled: Boolean(targetSlug && baselineSlug && targetSlug !== baselineSlug),
+    staleTime: 60 * 1000,
     retry: false,
   });
 }

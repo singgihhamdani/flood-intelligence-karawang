@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import UUID
 
 import numpy as np
@@ -25,7 +26,7 @@ from app.geoprocessing.hydrodynamic.converter import (
     sha256_file,
     write_float32_cog,
 )
-from app.modules.scenarios.router import _sample_cog_point
+from app.modules.scenarios.router import _sample_cog_point, compute_scenario_comparison
 from app.modules.scenarios.schemas import (
     build_depth_tile_url,
     build_velocity_tile_url,
@@ -165,3 +166,97 @@ def test_sample_cog_point_reads_wet_dry_and_outside(tmp_path: Path) -> None:
     assert _sample_cog_point(cog, lon=lon_wet, lat=lat_wet) == pytest.approx(0.84, abs=1e-3)
     assert _sample_cog_point(cog, lon=lon_dry, lat=lat_dry) is None
     assert _sample_cog_point(cog, lon=100.0, lat=-1.0) is None
+
+
+def test_compute_scenario_comparison_calculates_deltas_and_village_ranking() -> None:
+    baseline = SimpleNamespace(
+        slug="karawang-sfincs-feb2023-pilot",
+        title="Kondisi Eksisting",
+        summary_stats={
+            "inundated_area_ha_gt_010m": 15000.0,
+            "inundated_area_ha_gt_050m": 12000.0,
+            "inundated_area_ha_gt_100m": 9000.0,
+            "max_depth_m": 8.4,
+        },
+        boundary_conditions={
+            "scs_cn_infiltration": {
+                "mean_cn_grid": 81.8,
+                "mean_smax_mm_grid": 57.6,
+            }
+        },
+        village_impacts=[
+            {
+                "area_id": "v1",
+                "village_code": "321501",
+                "village_name": "Karangligar",
+                "district_name": "Telukjambe Barat",
+                "inundated_area_ha_gt_010m": 120.0,
+                "inundated_area_ha_gt_050m": 80.0,
+                "max_depth_m": 1.8,
+                "peak_lon": 107.25,
+                "peak_lat": -6.32,
+            },
+            {
+                "area_id": "v2",
+                "village_code": "321502",
+                "village_name": "Sukamakmur",
+                "district_name": "Telukjambe Timur",
+                "inundated_area_ha_gt_010m": 50.0,
+                "inundated_area_ha_gt_050m": 20.0,
+                "max_depth_m": 0.9,
+                "peak_lon": 107.26,
+                "peak_lat": -6.31,
+            },
+        ],
+    )
+    target = SimpleNamespace(
+        slug="karawang-sfincs-feb2023-rtrw2025",
+        title="Alih Fungsi Lahan RTRW 2025",
+        summary_stats={
+            "inundated_area_ha_gt_010m": 16500.0,
+            "inundated_area_ha_gt_050m": 13200.0,
+            "inundated_area_ha_gt_100m": 9900.0,
+            "max_depth_m": 8.65,
+        },
+        boundary_conditions={
+            "scs_cn_infiltration": {
+                "mean_cn_grid": 84.5,
+                "mean_smax_mm_grid": 48.4,
+                "landuse_change_summary": {"converted_to_builtup_ha": 40473.7},
+            }
+        },
+        village_impacts=[
+            {
+                "area_id": "v1",
+                "village_code": "321501",
+                "village_name": "Karangligar",
+                "district_name": "Telukjambe Barat",
+                "inundated_area_ha_gt_010m": 135.0,
+                "inundated_area_ha_gt_050m": 95.0,
+                "max_depth_m": 2.05,
+                "peak_lon": 107.25,
+                "peak_lat": -6.32,
+            },
+            {
+                "area_id": "v2",
+                "village_code": "321502",
+                "village_name": "Sukamakmur",
+                "district_name": "Telukjambe Timur",
+                "inundated_area_ha_gt_010m": 92.0,
+                "inundated_area_ha_gt_050m": 44.0,
+                "max_depth_m": 1.25,
+                "peak_lon": 107.26,
+                "peak_lat": -6.31,
+            },
+        ],
+    )
+
+    out = compute_scenario_comparison(baseline, target)  # type: ignore[arg-type]
+    assert out.delta_area_ha_gt_010m == pytest.approx(1500.0)
+    assert out.delta_area_pct_gt_010m == pytest.approx(10.0)
+    assert out.delta_mean_cn == pytest.approx(2.7)
+    assert out.villages_increased_count == 2
+    # Sukamakmur (+42 ha) must rank ahead of Karangligar (+15 ha)
+    assert out.villages[0].village_name == "Sukamakmur"
+    assert out.villages[0].delta_area_ha_gt_010m == pytest.approx(42.0)
+    assert out.landuse_change_summary["converted_to_builtup_ha"] == pytest.approx(40473.7)

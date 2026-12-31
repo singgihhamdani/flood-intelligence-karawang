@@ -15,6 +15,8 @@ Outputs strict Float32 Cloud-Optimized GeoTIFFs + `manifest.json` ready for:
 from __future__ import annotations
 
 import argparse
+import csv
+import json
 import math
 import subprocess
 import sys
@@ -25,6 +27,7 @@ from typing import Any
 import geopandas as gpd
 import numpy as np
 import rasterio
+from pyproj import Transformer
 from rasterio.enums import Resampling
 from rasterio.features import rasterize
 from rasterio.transform import from_origin
@@ -89,6 +92,9 @@ def _build_domain_grid(
     rivers_gpkg: Path,
     land_context_path: Path,
     rtrw_land_gpkg: Path | None = None,
+    landuse_scenario: str = "baseline",
+    infiltration_mode: str = "scs_cn",
+    soil_cn_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Assemble aligned North-up DEM, Manning's n, and SFINCS active/boundary masks."""
     regency = gpd.read_file(admin_gpkg, layer="adm2_regency").to_crs("EPSG:32748")
@@ -208,23 +214,29 @@ def _build_domain_grid(
     ).astype(bool)
 
     rtrw_aqua_mask = np.zeros((nmax, mmax), dtype=bool)
+    rtrw_builtup_mask = np.zeros((nmax, mmax), dtype=bool)
     if rtrw_land_gpkg is not None and rtrw_land_gpkg.is_file():
         rtrw_gdf = gpd.read_file(rtrw_land_gpkg, layer="land_context").to_crs("EPSG:32748")
-        aqua_gdf = rtrw_gdf.loc[rtrw_gdf["zone_class"].astype(str) == "aquaculture"]
-        aqua_shapes = [
-            (geom.__geo_interface__, 1)
-            for geom in aqua_gdf.geometry
-            if geom is not None and not geom.is_empty
-        ]
-        if aqua_shapes:
-            rtrw_aqua_mask = rasterize(
-                aqua_shapes,
-                out_shape=(nmax, mmax),
-                transform=transform,
-                fill=0,
-                dtype="uint8",
-                all_touched=True,
-            ).astype(bool)
+        for zone_key, target_name in (("aquaculture", "aqua"), ("builtup_rtrw", "builtup")):
+            sub_gdf = rtrw_gdf.loc[rtrw_gdf["zone_class"].astype(str) == zone_key]
+            z_shapes = [
+                (geom.__geo_interface__, 1)
+                for geom in sub_gdf.geometry
+                if geom is not None and not geom.is_empty
+            ]
+            if z_shapes:
+                z_mask = rasterize(
+                    z_shapes,
+                    out_shape=(nmax, mmax),
+                    transform=transform,
+                    fill=0,
+                    dtype="uint8",
+                    all_touched=True,
+                ).astype(bool)
+                if target_name == "aqua":
+                    rtrw_aqua_mask = z_mask
+                else:
+                    rtrw_builtup_mask = z_mask
 
     offshore_sea = (~regency_strict) & (dem <= np.float32(0.15))
 
@@ -305,8 +317,87 @@ def _build_domain_grid(
     manning[lc_grid == 1] = 0.080  # settlement / built-up
     manning[lc_grid == 2] = 0.045  # irrigated rice / cropland
     manning[lc_grid == 3] = 0.025  # permanent water / river / aquaculture
+    if landuse_scenario == "rtrw2025":
+        # Converted settlement/industrial zones under RTRW 2025 adopt urban roughness
+        manning[rtrw_builtup_mask & (~rtrw_aqua_mask) & (lc_grid != 3)] = 0.080
     manning[river_raster == 1] = 0.028
     manning[offshore_sea] = 0.020
+
+    # 5. Spatial SCS Curve Number Method B (smaxfile, sefffile, ksfile) from OpenLandMap USDA + WorldCover/RTRW
+    smax_m: np.ndarray | None = None
+    seff_m: np.ndarray | None = None
+    ks_mmhr: np.ndarray | None = None
+    cn_stats: dict[str, Any] = {}
+    if infiltration_mode == "scs_cn":
+        cn_root = soil_cn_dir or (REPO_ROOT / "data/inbox/fip_n2b_soil_cn")
+        cn_tif = cn_root / (
+            "cn_rtrw2025_landuse_change_20m_32748.tif"
+            if landuse_scenario == "rtrw2025"
+            else "cn_baseline_existing_20m_32748.tif"
+        )
+        ks_tif = cn_root / "soil_ks_mmhr_20m_32748.tif"
+        if not cn_tif.is_file() or not ks_tif.is_file():
+            raise FileNotFoundError(
+                f"Raster SCS-CN/Ks tidak ditemukan di {cn_root}. Jalankan prepare_soil_and_cn_layers.py terlebih dahulu."
+            )
+
+        cn_grid = np.full((nmax, mmax), np.nan, dtype=np.float32)
+        with rasterio.open(cn_tif) as c_src:
+            reproject(
+                source=rasterio.band(c_src, 1),
+                destination=cn_grid,
+                src_transform=c_src.transform,
+                src_crs=c_src.crs,
+                src_nodata=c_src.nodata,
+                dst_transform=transform,
+                dst_crs="EPSG:32748",
+                dst_nodata=np.nan,
+                resampling=Resampling.average,
+            )
+        ks_grid = np.full((nmax, mmax), np.nan, dtype=np.float32)
+        with rasterio.open(ks_tif) as k_src:
+            reproject(
+                source=rasterio.band(k_src, 1),
+                destination=ks_grid,
+                src_transform=k_src.transform,
+                src_crs=k_src.crs,
+                src_nodata=k_src.nodata,
+                dst_transform=transform,
+                dst_crs="EPSG:32748",
+                dst_nodata=np.nan,
+                resampling=Resampling.average,
+            )
+
+        cn_grid = np.where(np.isfinite(cn_grid), np.clip(cn_grid, 35.0, 99.0), np.float32(82.0)).astype(np.float32)
+        ks_grid = np.where(np.isfinite(ks_grid), np.clip(ks_grid, 0.0, 20.0), np.float32(1.3)).astype(np.float32)
+
+        # Potential maximum retention S_max (m) = 0.0254 * (1000 / CN - 10)
+        smax_m = (0.0254 * (1000.0 / cn_grid - 10.0)).astype(np.float32)
+        # Zero retention & infiltration over permanent open water, main rivers, and offshore sea
+        no_infil = offshore_sea | (river_raster == 1) | (lc_grid == 3) | rtrw_aqua_mask
+        smax_m = np.where(no_infil, np.float32(0.0), smax_m).astype(np.float32)
+        # Wet-season (Feb 2023) initial available soil storage = 80% of AMC-II S_max
+        seff_m = (smax_m * np.float32(0.80)).astype(np.float32)
+        ks_mmhr = np.where(no_infil, np.float32(0.0), ks_grid).astype(np.float32)
+
+        eval_land = regency_strict & (~no_infil)
+        cn_stats = {
+            "infiltration_method": "scs_cn_recovery_method_b",
+            "landuse_scenario": landuse_scenario,
+            "initial_storage_ratio": 0.80,
+            "mean_cn_grid": round(float(np.mean(cn_grid[eval_land])), 2),
+            "mean_smax_mm_grid": round(float(np.mean(smax_m[eval_land]) * 1000.0), 2),
+            "mean_ks_mmhr_grid": round(float(np.mean(ks_mmhr[eval_land])), 2),
+        }
+        mf_soil = cn_root / "manifest.json"
+        if mf_soil.is_file():
+            try:
+                raw_mf = json.loads(mf_soil.read_text(encoding="utf-8"))
+                lu_sum = (raw_mf.get("parameters") or {}).get("landuse_change_summary")
+                if isinstance(lu_sum, dict):
+                    cn_stats["landuse_change_summary"] = lu_sum
+            except (OSError, json.JSONDecodeError):
+                pass
 
     # Pick representative open-boundary coordinate points along northern Java Sea for sfincs.bnd
     bnd_rows, bnd_cols = np.where(msk == 2)
@@ -379,8 +470,13 @@ def _build_domain_grid(
         "dem": dem,
         "msk": msk,
         "land_mask": overland_impact_mask,
+        "regency_strict": regency_strict,
         "aqua_cells_excluded": int(np.count_nonzero(regency_strict & rtrw_aqua_mask)),
         "manning": manning,
+        "smax_m": smax_m,
+        "seff_m": seff_m,
+        "ks_mmhr": ks_mmhr,
+        "cn_stats": cn_stats,
         "bnd_points": bnd_points,
         "sources": active_sources,
     }
@@ -421,6 +517,19 @@ def _write_sfincs_model(
     (work_dir / "sfincs.msk").write_bytes(msk_f[active_idx0].astype("u1").tobytes())
     (work_dir / "sfincs.dep").write_bytes(dep_f[active_idx0].astype("<f4").tobytes())
     (work_dir / "sfincs.man").write_bytes(man_f[active_idx0].astype("<f4").tobytes())
+
+    use_scs_cn = (
+        grid.get("smax_m") is not None
+        and grid.get("seff_m") is not None
+        and grid.get("ks_mmhr") is not None
+    )
+    if use_scs_cn:
+        smax_f = np.flipud(grid["smax_m"]).astype(np.float32).ravel(order="F")
+        seff_f = np.flipud(grid["seff_m"]).astype(np.float32).ravel(order="F")
+        ks_f = np.flipud(grid["ks_mmhr"]).astype(np.float32).ravel(order="F")
+        (work_dir / "sfincs.smax").write_bytes(smax_f[active_idx0].astype("<f4").tobytes())
+        (work_dir / "sfincs.seff").write_bytes(seff_f[active_idx0].astype("<f4").tobytes())
+        (work_dir / "sfincs.ks").write_bytes(ks_f[active_idx0].astype("<f4").tobytes())
 
     # Spatially uniform hourly precipitation (mm/hr) from real CHIRPS V3 Feb 2023 Karawang daily totals
     prcp_lines: list[str] = []
@@ -500,7 +609,6 @@ def _write_sfincs_model(
         "alpha = 0.5",
         "theta = 0.9",
         "huthresh = 0.05",
-        "qinf = 1.5",
         "zsini = 0.0",
         "advection = 1",
         "storevelmax = 1",
@@ -513,6 +621,16 @@ def _write_sfincs_model(
         "manningfile = sfincs.man",
         "prcfile = sfincs.prcp",
     ]
+    if use_scs_cn:
+        inp_lines.extend(
+            [
+                "smaxfile = sfincs.smax",
+                "sefffile = sfincs.seff",
+                "ksfile = sfincs.ks",
+            ]
+        )
+    else:
+        inp_lines.append("qinf = 1.5")
     if bnd_points:
         inp_lines.extend(["bndfile = sfincs.bnd", "bzsfile = sfincs.bzs"])
     if sources:
@@ -556,6 +674,136 @@ def _run_sfincs_docker(work_dir: Path, image: str) -> str:
     return version_tag
 
 
+def _compute_spatial_validation(
+    *,
+    depth_max_path: Path,
+    land_mask: np.ndarray,
+    s1_freq_path: Path | None,
+    bpbd_csv_path: Path | None,
+    admin_gpkg: Path,
+    wet_threshold_m: float = 0.05,
+) -> dict[str, Any]:
+    """Compute transparent exploratory POD / FAR / CSI against Sentinel-1 10 m & BPBD archive."""
+    metrics: dict[str, Any] = {
+        "calibration_status": "uncalibrated",
+        "method": "Kontingensi spasial (POD / FAR / CSI) pada daratan non-tambak terhadap arsip Sentinel-1 & titik survei BPBD",
+        "note": (
+            "Evaluasi kesesuaian pola spasial eksploratif (bukan pengganti kalibrasi hidrograf "
+            "debit/TMA resmi BBWS Citarum D-11/D-20 & penampang tanggul D-21)."
+        ),
+    }
+
+    with rasterio.open(depth_max_path) as d_src:
+        depth = d_src.read(1)
+        d_transform = d_src.transform
+        d_crs = d_src.crs
+        nmax, mmax = depth.shape
+        res_m = abs(float(d_src.res[0]))
+
+    model_wet = land_mask & np.isfinite(depth) & (depth >= wet_threshold_m)
+
+    # 1. Sentinel-1 10 m/20 m open-water anomaly contingency (POD, FAR, CSI)
+    if s1_freq_path is not None and s1_freq_path.is_file():
+        s1_grid = np.full((nmax, mmax), np.nan, dtype=np.float32)
+        with rasterio.open(s1_freq_path) as s_src:
+            reproject(
+                source=rasterio.band(s_src, 1),
+                destination=s1_grid,
+                src_transform=s_src.transform,
+                src_crs=s_src.crs,
+                src_nodata=s_src.nodata,
+                dst_transform=d_transform,
+                dst_crs=d_crs,
+                dst_nodata=np.nan,
+                resampling=Resampling.max,
+            )
+        obs_wet = land_mask & np.isfinite(s1_grid) & (s1_grid >= 0.05)
+        hits = int(np.count_nonzero(model_wet & obs_wet))
+        misses = int(np.count_nonzero((~model_wet) & obs_wet))
+        false_alarms = int(np.count_nonzero(model_wet & (~obs_wet)))
+        pod = round(hits / max(hits + misses, 1), 4)
+        far = round(false_alarms / max(hits + false_alarms, 1), 4)
+        csi = round(hits / max(hits + misses + false_alarms, 1), 4)
+        metrics["sentinel1_spatial"] = {
+            "reference_raster": s1_freq_path.name,
+            "s1_freq_threshold": 0.05,
+            "model_depth_threshold_m": wet_threshold_m,
+            "hits_cells": hits,
+            "misses_cells": misses,
+            "false_alarms_cells": false_alarms,
+            "pod_hit_rate": pod,
+            "far_false_alarm_ratio": far,
+            "csi_critical_success_index": csi,
+        }
+
+    # 2. BPBD Ground Truth: 33 precise GPS survey points (within 250 m tolerance) + village recall
+    if bpbd_csv_path is not None and bpbd_csv_path.is_file():
+        to_utm = Transformer.from_crs("EPSG:4326", "EPSG:32748", always_xy=True)
+        exact_total = 0
+        exact_hits = 0
+        bpbd_village_codes: set[str] = set()
+        buf_px = max(1, int(round(250.0 / res_m)))
+
+        with bpbd_csv_path.open("r", encoding="utf-8-sig", newline="") as fh:
+            for row in csv.DictReader(fh):
+                if (row.get("verification_status") or "").strip().lower() != "verified":
+                    continue
+                code = (row.get("admin_code") or "").strip()
+                if code:
+                    bpbd_village_codes.add(code)
+                if (row.get("location_precision") or "").strip().lower() == "exact":
+                    try:
+                        lon = float(row["lon"])
+                        lat = float(row["lat"])
+                    except (KeyError, ValueError):
+                        continue
+                    exact_total += 1
+                    ux, uy = to_utm.transform(lon, lat)
+                    col = int((ux - d_transform.c) / d_transform.a)
+                    row_i = int((d_transform.f - uy) / abs(d_transform.e))
+                    r0, r1 = max(0, row_i - buf_px), min(nmax, row_i + buf_px + 1)
+                    c0, c1 = max(0, col - buf_px), min(mmax, col + buf_px + 1)
+                    if r0 < r1 and c0 < c1 and np.any(model_wet[r0:r1, c0:c1]):
+                        exact_hits += 1
+
+        # Village-level hit rate against BPBD verified flood villages
+        village_hits = 0
+        if admin_gpkg.is_file() and bpbd_village_codes:
+            villages = gpd.read_file(admin_gpkg, layer="adm4_villages").to_crs("EPSG:32748")
+            code_col = next((c for c in ("code", "ADM4_PCODE", "admin_code") if c in villages.columns), None)
+            if code_col is not None:
+                bpbd_v_gdf = villages.loc[villages[code_col].astype(str).isin(bpbd_village_codes)]
+                for _, vrow in bpbd_v_gdf.iterrows():
+                    geom = vrow.geometry
+                    if geom is None or geom.is_empty:
+                        continue
+                    vmask = rasterize(
+                        [(geom.__geo_interface__, 1)],
+                        out_shape=(nmax, mmax),
+                        transform=d_transform,
+                        fill=0,
+                        dtype="uint8",
+                        all_touched=True,
+                    ).astype(bool)
+                    if np.any(model_wet & vmask):
+                        village_hits += 1
+
+        metrics["bpbd_ground_truth"] = {
+            "exact_gps_points_total": exact_total,
+            "exact_gps_points_hit_250m": exact_hits,
+            "exact_gps_hit_rate": round(exact_hits / max(exact_total, 1), 4) if exact_total else None,
+            "bpbd_verified_villages_total": len(bpbd_village_codes),
+            "bpbd_verified_villages_hit": village_hits,
+            "bpbd_village_hit_rate": (
+                round(village_hits / max(len(bpbd_village_codes), 1), 4)
+                if bpbd_village_codes
+                else None
+            ),
+        }
+
+    return metrics
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Run real Deltares SFINCS 2D pilot for Kabupaten Karawang and package COGs."
@@ -565,6 +813,8 @@ def main() -> int:
     parser.add_argument("--duration-hours", type=int, default=96)
     parser.add_argument("--dt-mapout-hours", type=int, default=6)
     parser.add_argument("--image", default="deltares/sfincs-cpu:latest")
+    parser.add_argument("--landuse-scenario", choices=["baseline", "rtrw2025"], default="baseline")
+    parser.add_argument("--infiltration", choices=["scs_cn", "constant"], default="scs_cn")
     parser.add_argument("--slug", default=None)
     parser.add_argument("--out-dir", type=Path, default=None)
     parser.add_argument(
@@ -573,17 +823,27 @@ def main() -> int:
         default=REPO_ROOT / "data/inbox/fip_n2_dem_demnas/dem_demnas_detection_8m_32748.tif",
     )
     parser.add_argument(
+        "--soil-cn-dir",
+        type=Path,
+        default=REPO_ROOT / "data/inbox/fip_n2b_soil_cn",
+    )
+    parser.add_argument(
         "--reconvert-only",
         action="store_true",
         help="Skip Docker SFINCS run and re-package existing sfincs_work/sfincs_map.nc into COGs.",
     )
     args = parser.parse_args()
 
-    slug = args.slug or (
-        "karawang-sfincs-feb2023-pilot"
-        if args.domain == "karawang"
-        else "karangligar-sfincs-feb2023-pilot"
+    default_slug = (
+        "karawang-sfincs-feb2023-rtrw2025"
+        if args.domain == "karawang" and args.landuse_scenario == "rtrw2025"
+        else (
+            "karawang-sfincs-feb2023-pilot"
+            if args.domain == "karawang"
+            else "karangligar-sfincs-feb2023-pilot"
+        )
     )
+    slug = args.slug or default_slug
     out_dir = args.out_dir or (REPO_ROOT / "data" / "inbox" / f"fip_c_{slug.replace('-', '_')}")
     work_dir = out_dir / "sfincs_work"
 
@@ -591,11 +851,18 @@ def main() -> int:
     admin_gpkg = REPO_ROOT / "data/inbox/d01_pemda_boundaries/karawang_admin_ajudikasi.gpkg"
     rivers_gpkg = REPO_ROOT / "data/inbox/d09_pemda_hydrology/karawang_rivers_rbi_dpupr.gpkg"
     rtrw_land_gpkg = REPO_ROOT / "data/inbox/d14_d15_rtrw_land_context/karawang_rtrw2025_land_context.gpkg"
-    land_path = REPO_ROOT / "data/inbox/fip_n4_s1_archive/land_context_10m_32748.tif"
+    land_path = REPO_ROOT / "data/inbox/fip_n4_s1_archive_v1/land_context_10m_32748.tif"
     if not land_path.is_file():
-        land_path = REPO_ROOT / "data/inbox/fip_n4_s1_archive_v1/land_context_10m_32748.tif"
+        land_path = REPO_ROOT / "data/inbox/fip_n4_s1_archive/land_context_20m_32748.tif"
+    s1_freq_path = REPO_ROOT / "data/inbox/fip_n4_s1_archive_v1/s1_freq_ratio_10m_32748.tif"
+    if not s1_freq_path.is_file():
+        s1_freq_path = REPO_ROOT / "data/inbox/fip_n4_s1_archive/s1_freq_ratio_20m_32748.tif"
+    bpbd_csv_path = REPO_ROOT / "data/inbox/d10_bpbd_flood_events/karawang_bpbd_flood_events.csv"
 
-    print(f"[1/4] Building SFINCS grid ({args.domain}, {args.resolution:.0f} m) from official DEMNAS BIG 8 m + D-09 + RTRW D-15 + WorldCover...")
+    print(
+        f"[1/4] Building SFINCS grid ({args.domain}, {args.resolution:.0f} m, "
+        f"landuse={args.landuse_scenario}, infil={args.infiltration}) ..."
+    )
     grid = _build_domain_grid(
         domain=args.domain,
         resolution_m=args.resolution,
@@ -604,11 +871,14 @@ def main() -> int:
         rivers_gpkg=rivers_gpkg,
         land_context_path=land_path,
         rtrw_land_gpkg=rtrw_land_gpkg,
+        landuse_scenario=args.landuse_scenario,
+        infiltration_mode=args.infiltration,
+        soil_cn_dir=args.soil_cn_dir.resolve(),
     )
     print(
         f"      Grid {grid['mmax']}x{grid['nmax']} ({args.resolution:.0f} m), "
         f"active={(grid['msk'] > 0).sum():,}, open_bnd={(grid['msk'] == 2).sum():,}, "
-        f"sources={len(grid['sources'])}"
+        f"sources={len(grid['sources'])}, cn_stats={grid.get('cn_stats', {})}"
     )
 
     sim_start = datetime(2023, 2, 23, 0, 0, tzinfo=UTC)
@@ -652,24 +922,46 @@ def main() -> int:
     depth_max_path = out_dir / "depth_max.tif"
     vel_max_path = out_dir / "velocity_max.tif"
 
+    print("[4b/4] Computing exploratory spatial validation (POD / FAR / CSI vs Sentinel-1 & BPBD) ...")
+    validation_metrics = _compute_spatial_validation(
+        depth_max_path=depth_max_path,
+        land_mask=grid["land_mask"],
+        s1_freq_path=s1_freq_path,
+        bpbd_csv_path=bpbd_csv_path,
+        admin_gpkg=admin_gpkg,
+        wet_threshold_m=0.05,
+    )
+
+    is_rtrw_change = args.landuse_scenario == "rtrw2025"
     title = (
-        "Simulasi Hidrodinamika 2D SFINCS: Hujan Lebat & Pasang Feb 2023 (Karawang 100 m · DEMNAS BIG)"
-        if args.domain == "karawang"
-        else "Simulasi Hidrodinamika 2D SFINCS: Pertemuan Citarum-Cibeet Karangligar (30 m · DEMNAS BIG)"
+        "Simulasi 2D SFINCS Alih Fungsi Lahan RTRW 2025: Hujan Feb 2023 (SCS-CN · DEMNAS 8 m)"
+        if is_rtrw_change
+        else (
+            "Simulasi 2D SFINCS Kondisi Eksisting: Hujan & Pasang Feb 2023 (SCS-CN · DEMNAS 8 m)"
+            if args.domain == "karawang"
+            else "Simulasi Hidrodinamika 2D SFINCS: Pertemuan Citarum-Cibeet Karangligar (30 m · DEMNAS BIG)"
+        )
+    )
+    scenario_cat = "intervention_test" if is_rtrw_change else "exploratory_prototype"
+    infil_label = (
+        "SCS Curve Number spasial Method B (OpenLandMap USDA HSG A-D + "
+        + ("Pola Ruang RTRW 2025 zona terbangun penuh)" if is_rtrw_change else "tutupan lahan eksisting WorldCover 10 m)")
+        if args.infiltration == "scs_cn"
+        else "infiltrasi konstan 1,5 mm/jam"
     )
 
     manifest = HydrodynamicScenarioManifest(
         slug=slug,
         title=title,
         description=(
-            "Simulasi perairan dangkal 2D (compound flooding: hujan CHIRPS V3 23–26 Feb 2023, "
+            "Simulasi perairan dangkal 2D (compound flooding: hujan CHIRPS V3 23-26 Feb 2023, "
             "gelombang debit hulu eksploratif Ci Tarum/Ci Beet/Ci Lamaya, dan batas pasang Laut Jawa) "
-            "berbasis solver Deltares SFINCS pada DEMNAS Resmi BIG v1.0 Float32 (8 m, EGM2008)."
+            f"berbasis solver Deltares SFINCS pada DEMNAS Resmi BIG 8 m dengan {infil_label}."
         ),
         region_code="karawang",
         engine_type="sfincs",
         engine_version=engine_ver,
-        scenario_category="exploratory_prototype",
+        scenario_category=scenario_cat,
         calibration_status="uncalibrated",
         is_operational=False,
         grid_resolution_m=float(args.resolution),
@@ -680,12 +972,18 @@ def main() -> int:
         simulation_end=run_meta["sim_end"],
         timestep_seconds=dt_mapout_sec,
         boundary_conditions={
-            "rainfall_source": "CHIRPS V3 harian Kabupaten Karawang (23–26 Feb 2023, arsip PostGIS)",
+            "rainfall_source": "CHIRPS V3 harian Kabupaten Karawang (23-26 Feb 2023, arsip PostGIS)",
             "rainfall_total_mm": run_meta["total_rain_mm"],
             "rainfall_peak_mmhr": run_meta["peak_rain_mmhr"],
             "upstream_river_inflows_m3s_exploratory": run_meta["peak_discharges_m3s"],
             "coastal_tide_range_m_egm2008": run_meta["coastal_tide_range_m"],
-            "infiltration_constant_mmhr": 1.5,
+            "landuse_scenario": args.landuse_scenario,
+            "infiltration_mode": args.infiltration,
+            **(
+                {"scs_cn_infiltration": grid["cn_stats"]}
+                if args.infiltration == "scs_cn"
+                else {"infiltration_constant_mmhr": 1.5}
+            ),
             "manning_n_classes": {
                 "settlement": 0.080,
                 "cropland": 0.045,
@@ -701,27 +999,22 @@ def main() -> int:
         },
         assumptions=(
             "Simulasi 96 jam (23-27 Feb 2023) memakai DEMNAS Resmi BIG v1.0 Float32 (8 m, EGM2008) "
-            f"dengan agregasi rata-rata sel di dataran banjir ({args.resolution:.0f} m) dan "
+            f"dengan agregasi rata-rata sel di dataran banjir ({args.resolution:.0f} m), "
             "ekstraksi thalweg minimum 8 m plus penembusan dek jembatan pada alur sungai resmi "
-            "RBI/DPUPR (Ci Tarum -1,8 m, Ci Beet/Ci Lamaya -1,2 m, lainnya -0,8 m), injeksi debit "
-            "hulu terdistribusi multi-sel, kekasaran Manning berbasis ESA WorldCover 10 m, "
-            f"infiltrasi konstan 1,5 mm/jam, hujan CHIRPS V3 aktual ({run_meta['total_rain_mm']:.1f} "
-            "mm/4 hari), dan pasang eksploratif Laut Jawa -0,15 s.d. +0,45 m EGM2008. Kawasan tambak "
-            "permanen RTRW 2025 (D-15, 8.217 ha) dan badan air tetap dikecualikan dari luas dampak "
-            "genangan daratan."
+            "RBI/DPUPR, injeksi debit hulu terdistribusi multi-sel, kekasaran Manning spasial, "
+            f"{infil_label}, hujan CHIRPS V3 aktual ({run_meta['total_rain_mm']:.1f} mm/4 hari), "
+            "dan pasang eksploratif Laut Jawa -0,15 s.d. +0,45 m EGM2008. Kawasan tambak permanen "
+            "RTRW 2025 (D-15, 8.217 ha) dan badan air tetap dikecualikan dari luas dampak daratan."
         ),
         limitations=(
-            "BELUM TERKALIBRASI (NON-OPERASIONAL): Elevasi sudah memakai DEMNAS Resmi BIG (bebas "
-            "lisensi non-komersial), namun belum memasukkan seri debit/TMA resmi BBWS Citarum dan "
-            "PJT II (D-11/D-20), profil penampang/elevasi mercu tanggul sungai & saluran irigasi "
-            "Tarum Utara (D-21), elevasi stasiun pasang surut BIG (D-25), serta validasi tanda tinggi "
-            "air lapangan (high-water marks). Nilai kedalaman dan luas genangan tidak boleh dijadikan "
-            "acuan evakuasi operasional atau penetapan zona hukum."
+            "BELUM TERKALIBRASI (NON-OPERASIONAL): Elevasi memakai DEMNAS Resmi BIG 8 m dan "
+            "infiltrasi memakai SCS Curve Number spasial (OpenLandMap USDA HSG + WorldCover/RTRW), "
+            "namun belum memasukkan seri debit/TMA resmi BBWS Citarum dan PJT II (D-11/D-20), "
+            "profil penampang/elevasi mercu tanggul (D-21), elevasi pasang surut BIG (D-25), serta "
+            "validasi tanda tinggi air lapangan. Cocok untuk analisis relatif dampak alih fungsi "
+            "lahan, bukan acuan evakuasi operasional atau penetapan zona hukum."
         ),
-        validation_metrics={
-            "calibration_status": "uncalibrated",
-            "note": "Menunggu data D-11/D-20 (debit/TMA BBWS Citarum) & D-21 (penampang tanggul) untuk kalibrasi NSE/RMSE/CSI.",
-        },
+        validation_metrics=validation_metrics,
         summary_stats=max_stats.to_dict(),
         max_depth_filename="depth_max.tif",
         max_depth_sha256=sha256_file(depth_max_path),
